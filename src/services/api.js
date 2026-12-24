@@ -17,7 +17,10 @@ let isAwake = false;
 export const watchForSleep = (onChange) => {
     if (isAwake) return () => {};
     const timer = setTimeout(() => !isAwake && onChange(true), SLOW_MS);
-    const stop = () => onChange(false);
+    const stop = () => {
+        clearTimeout(timer);
+        onChange(false);
+    };
     window.addEventListener(AWAKE_EVENT, stop);
     return () => {
         clearTimeout(timer);
