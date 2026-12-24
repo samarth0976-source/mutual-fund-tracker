@@ -1,109 +1,62 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { API_URL } from '../config';
+/* eslint-disable react-refresh/only-export-components -- a provider and its hook belong together */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { clearApiCache } from '../hooks/useApi';
+import { api, SESSION_EXPIRED_EVENT } from '../services/api';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')));
+    const [connectionError, setConnectionError] = useState(null);
 
+    const logout = useCallback(() => {
+        localStorage.removeItem('token');
+        clearApiCache();
+        setUser(null);
+    }, []);
+
+    const refreshUser = useCallback(async () => {
+        if (!localStorage.getItem('token')) return;
+        try {
+            setUser((await api('/auth/user')).user);
+            setConnectionError(null);
+        } catch (error) {
+            // Keep the login when the server is only unreachable or busy
+            if ([401, 403, 404].includes(error.status)) logout();
+            else setConnectionError(error);
+        }
+    }, [logout]);
+
+    const retry = useCallback(async () => {
+        setLoading(true);
+        await refreshUser();
+        setLoading(false);
+    }, [refreshUser]);
 
     useEffect(() => {
-        // Check if user is logged in on mount
-        const checkAuth = async () => {
-            const token = localStorage.getItem('token');
-            if (token) {
-                try {
-                    const response = await fetch(`${API_URL}/api/auth/user`, {
-                        headers: {
-                            'Authorization': `Bearer ${token}`
-                        }
-                    });
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- checks the saved login once, on startup
+        retry();
+        window.addEventListener(SESSION_EXPIRED_EVENT, logout);
+        return () => window.removeEventListener(SESSION_EXPIRED_EVENT, logout);
+    }, [retry, logout]);
 
-                    if (response.ok) {
-                        const data = await response.json();
-                        setUser(data.user);
-                    } else {
-                        localStorage.removeItem('token');
-                    }
-                } catch (error) {
-                    console.error('Auth check failed:', error);
-                    localStorage.removeItem('token');
-                }
-            }
-            setLoading(false);
+    const value = useMemo(() => {
+        const signIn = async (path, body) => {
+            const { token, user: signedIn } = await api(path, { method: 'POST', body });
+            clearApiCache();
+            localStorage.setItem('token', token);
+            setConnectionError(null);
+            setUser(signedIn);
         };
+        return {
+            user, loading, connectionError, retry, refreshUser, logout,
+            login: (emailOrUsername, password) => signIn('/auth/login', { emailOrUsername, password }),
+            signup: (username, email, password) => signIn('/auth/signup', { username, email, password })
+        };
+    }, [user, loading, connectionError, retry, refreshUser, logout]);
 
-        checkAuth();
-    }, []);
-
-    const login = async (emailOrUsername, password) => {
-        const response = await fetch(`${API_URL}/api/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ emailOrUsername, password })
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.error || 'Login failed');
-        }
-
-        localStorage.setItem('token', data.token);
-        setUser(data.user);
-        return data.user;
-    };
-
-    const signup = async (username, email, password) => {
-        const response = await fetch(`${API_URL}/api/auth/signup`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, email, password })
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.error || 'Signup failed');
-        }
-
-        localStorage.setItem('token', data.token);
-        setUser(data.user);
-        return data.user;
-    };
-
-    const logout = () => {
-        localStorage.removeItem('token');
-        setUser(null);
-    };
-
-    // Stable across renders, so effects can safely depend on it
-    const refreshUser = useCallback(async () => {
-        const token = localStorage.getItem('token');
-        if (token) {
-            try {
-                const response = await fetch(`${API_URL}/api/auth/user`, {
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
-                });
-
-                if (response.ok) {
-                    const data = await response.json();
-                    setUser(data.user);
-                }
-            } catch (error) {
-                console.error('Failed to refresh user:', error);
-            }
-        }
-    }, []);
-
-    return (
-        <AuthContext.Provider value={{ user, login, signup, logout, refreshUser, loading, isAuthenticated: !!user }}>
-            {children}
-        </AuthContext.Provider>
-    );
+    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => useContext(AuthContext);

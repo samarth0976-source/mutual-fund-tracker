@@ -1,141 +1,64 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Check, Shield, Zap, CreditCard } from 'lucide-react';
-import { API_URL } from '../config';
+import { useState } from 'react';
+import { Check, CreditCard } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Alert } from '../components/ui';
+import { useAuth } from '../contexts/AuthContext';
+import { payForPro } from '../services/payments';
+import { formatDate } from '../utils/format';
+
+const FEATURES = [
+    ['Quick search', 'Find any fund from every page, without opening the fund list.'],
+    ['Priority support', 'Messages from Pro members are answered first.'],
+    ['Support FundX', 'Helps keep market data and the app running.']
+];
 
 const PaymentPage = () => {
+    const { user } = useAuth();
     const navigate = useNavigate();
-    const [loading, setLoading] = useState(false);
+    const [paying, setPaying] = useState(false);
     const [error, setError] = useState(null);
 
-
-    const handleSubscribe = async () => {
-        setLoading(true);
+    const subscribe = async () => {
+        setPaying(true);
         setError(null);
-
         try {
-            // 1. Create Order
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_URL}/api/payment/create-order`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                }
-            });
-
-            const orderData = await response.json();
-
-            if (!response.ok) {
-                throw new Error(orderData.error || 'Failed to create order');
-            }
-
-            // 2. Initialize Cashfree
-            const cashfree = new window.Cashfree({
-                mode: "production"
-            });
-
-            // 3. Open Checkout Popup
-            const checkoutOptions = {
-                paymentSessionId: orderData.payment_session_id,
-                redirectTarget: "_modal",
-            };
-
-            cashfree.checkout(checkoutOptions).then((result) => {
-                if (result.error) {
-                    console.log("User has closed the popup or there is some payment error", result.error);
-                    setError("Payment cancelled or failed. Please try again.");
-                    setLoading(false);
-                }
-                if (result.redirect) {
-                    console.log("Payment will be redirected");
-                    // Handle redirection if needed, though usually _modal handles it
-                }
-                if (result.paymentDetails) {
-                    console.log("Payment has been completed", result.paymentDetails.paymentMessage);
-                    // Verify payment on backend
-                    navigate(`/payment/status?order_id=${orderData.order_id}`);
-                }
-            });
-
+            navigate(`/payment/status?order_id=${await payForPro()}`);
         } catch (err) {
-            console.error("Payment Error:", err);
             setError(err.message);
-            setLoading(false);
+            setPaying(false);
         }
     };
 
     return (
-        <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-md mx-auto bg-white rounded-xl shadow-lg overflow-hidden md:max-w-2xl">
-                <div className="md:flex">
-                    <div className="p-8 w-full">
-                        <div className="uppercase tracking-wide text-sm text-indigo-500 font-semibold mb-1">Premium Access</div>
-                        <h1 className="block mt-1 text-lg leading-tight font-medium text-black">Upgrade to Pro</h1>
-                        <p className="mt-2 text-gray-500">Unlock advanced features to supercharge your mutual fund analysis.</p>
+        <div className="max-w-lg mx-auto bg-surface border border-border rounded-2xl p-6 lg:p-8">
+            <p className="text-sm text-primary font-semibold mb-1">FundX Pro</p>
+            <h1 className="text-2xl font-bold text-text mb-6">Upgrade to Pro</h1>
+            <ul className="space-y-4 mb-8">
+                {FEATURES.map(([title, text]) => (
+                    <li key={title} className="flex gap-3">
+                        <Check className="h-5 w-5 text-success flex-shrink-0 mt-0.5" />
+                        <div><p className="font-medium text-text">{title}</p><p className="text-sm text-muted">{text}</p></div>
+                    </li>
+                ))}
+            </ul>
 
-                        <div className="mt-6 space-y-4">
-                            <div className="flex items-center">
-                                <div className="flex-shrink-0">
-                                    <Check className="h-6 w-6 text-green-500" />
-                                </div>
-                                <div className="ml-3">
-                                    <p className="text-sm font-medium text-gray-900">Unlimited Search</p>
-                                    <p className="text-sm text-gray-500">Search for any mutual fund without restrictions.</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center">
-                                <div className="flex-shrink-0">
-                                    <Zap className="h-6 w-6 text-yellow-500" />
-                                </div>
-                                <div className="ml-3">
-                                    <p className="text-sm font-medium text-gray-900">View All Funds</p>
-                                    <p className="text-sm text-gray-500">Access the complete list of top performing funds.</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center">
-                                <div className="flex-shrink-0">
-                                    <Shield className="h-6 w-6 text-blue-500" />
-                                </div>
-                                <div className="ml-3">
-                                    <p className="text-sm font-medium text-gray-900">Priority Support</p>
-                                    <p className="text-sm text-gray-500">Get faster responses to your queries.</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="mt-8">
-                            <div className="flex items-center justify-between mb-4">
-                                <span className="text-2xl font-bold text-gray-900">₹50<span className="text-sm text-gray-500 font-normal">/month</span></span>
-                            </div>
-
-                            {error && (
-                                <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-md text-sm">
-                                    {error}
-                                </div>
-                            )}
-
-                            <button
-                                onClick={handleSubscribe}
-                                disabled={loading}
-                                className={`w-full flex justify-center items-center px-4 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 ${loading ? 'opacity-75 cursor-not-allowed' : ''}`}
-                            >
-                                {loading ? (
-                                    <>Processing...</>
-                                ) : (
-                                    <>
-                                        <CreditCard className="mr-2 h-5 w-5" />
-                                        Subscribe Now
-                                    </>
-                                )}
-                            </button>
-                            <p className="mt-3 text-xs text-center text-gray-500">
-                                Secure payment via Cashfree. Cancel anytime.
-                            </p>
-                        </div>
-                    </div>
+            {user.isPro ? (
+                <p className="p-4 rounded-xl bg-success/10 text-success text-sm">
+                    You already have Pro{user.subscriptionExpiry ? ` until ${formatDate(user.subscriptionExpiry)}` : ''}.
+                    See your <Link to="/profile" className="underline">profile</Link>.
+                </p>
+            ) : (
+                <div className="space-y-4">
+                    <p className="text-3xl font-bold text-text">₹50 <span className="text-sm text-muted font-normal">for 30 days</span></p>
+                    {error && <Alert>{error}</Alert>}
+                    <button onClick={subscribe} disabled={paying} className="w-full flex justify-center items-center gap-2 px-4 py-3 rounded-xl font-medium text-white bg-primary hover:opacity-90 disabled:opacity-60">
+                        <CreditCard className="h-5 w-5" /> {paying ? 'Opening payment...' : 'Subscribe now'}
+                    </button>
+                    <p className="text-xs text-center text-muted">
+                        Paid securely through Cashfree. It doesn't renew by itself. See our <Link to="/refunds" className="text-primary hover:underline">refund policy</Link>.
+                    </p>
                 </div>
-            </div>
+            )}
         </div>
     );
 };

@@ -21,7 +21,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const isolatedEnv = {
     PATH: process.env.PATH, HOME: process.env.HOME,
     MONGODB_URI: '', UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '', GEMINI_API_KEY: '',
-    KOTAK_ACCESS_TOKEN: '', KOTAK_MOBILE: '', KOTAK_UCC: '', KOTAK_MPIN: '', PYTHON_SERVICE_URL: '',
     FRONTEND_URL: 'https://app.example', TRUST_PROXY: '1'
 };
 
@@ -34,7 +33,7 @@ const freePort = async () => {
     return port;
 };
 
-test('refuses to start without a private JWT_SECRET', () => {
+test('without a database, refuses to start without a private JWT_SECRET', () => {
     for (const secret of ['', 'your-secret-key-change-this-in-production']) {
         const { status, stderr } = spawnSync('node', [SERVER], {
             env: { ...isolatedEnv, JWT_SECRET: secret }, encoding: 'utf-8', timeout: 20000
@@ -245,11 +244,9 @@ for (const { name, mongoUri } of storages) {
             assert.equal((await call('GET', '/api/auth/user', { token })).status, 403);
         });
 
-        test('admin endpoints need the admin key', async () => {
-            for (const url of ['/api/cache/clear', '/api/top-funds/refresh', '/api/kotak/login']) {
-                assert.equal((await call('POST', url)).status, 403);
-                assert.equal((await call('POST', url, { headers: { 'x-admin-key': 'wrong' } })).status, 403);
-            }
+        test('clearing the cache needs the admin key', async () => {
+            assert.equal((await call('POST', '/api/cache/clear')).status, 403);
+            assert.equal((await call('POST', '/api/cache/clear', { headers: { 'x-admin-key': 'wrong' } })).status, 403);
             const ok = await call('POST', '/api/cache/clear', { headers: { 'x-admin-key': ADMIN_KEY } });
             assert.equal(ok.status, 200);
         });
@@ -268,6 +265,102 @@ for (const { name, mongoUri } of storages) {
             const other = await signUp();
             assert.equal((await login(other.username, other.password)).status, 200);
         });
+
+        test('changing the password needs the current one', async () => {
+            const user = await signUp();
+            const change = (currentPassword, newPassword) =>
+                call('POST', '/api/auth/password', { token: user.token, body: { currentPassword, newPassword } });
+            const login = (password) =>
+                call('POST', '/api/auth/login', { body: { emailOrUsername: user.email.toUpperCase(), password } });
+
+            assert.equal((await change('wrong', 'new-password')).status, 400);
+            assert.equal((await change(user.password, 'short')).status, 400);
+            assert.equal((await change(user.password, 'new-password')).status, 200);
+            assert.equal((await login(user.password)).status, 401);
+            assert.equal((await login('new-password')).status, 200);
+        });
+
+        test('signup refuses bad names and email addresses', async () => {
+            const signup = (username, email) =>
+                call('POST', '/api/auth/signup', { body: { username, email, password: 'password1' } });
+            assert.equal((await signup('someone@example.com', 'a@example.com')).status, 400);
+            assert.equal((await signup('ab', 'a@example.com')).status, 400);
+            assert.equal((await signup('someone', 'not-an-email')).status, 400);
+        });
+
+        test('unknown API addresses and broken requests get JSON errors', async () => {
+            assert.equal((await call('GET', '/api/nope')).status, 404);
+            const broken = await fetch(`${baseUrl}/api/auth/login`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{'
+            });
+            assert.equal(broken.status, 400);
+            assert.ok((await broken.json()).error);
+        });
+
+        if (mongoUri) {
+            test('watchlists: add, refuse duplicates, rename, remove, and keep others out', async () => {
+                const [user, other] = [await signUp(), await signUp()];
+                const as = (who) => (method, url, body) => call(method, `/api/watchlist${url}`, { token: who.token, body });
+                const [mine, theirs] = [as(user), as(other)];
+                const item = { type: 'mf', itemId: '120828', name: 'A fund' };
+
+                const { _id } = (await mine('POST', '', { name: ' Core ' })).data.watchlist;
+                const adds = await Promise.all(Array.from({ length: 5 }, () => mine('POST', `/${_id}/items`, item)));
+                assert.equal(adds.filter(r => r.status === 200).length, 1);
+                assert.equal((await mine('POST', `/${_id}/items`, { ...item, type: 'crypto' })).status, 400);
+                assert.equal((await mine('PUT', `/${_id}`, { name: 'Renamed' })).data.watchlist.name, 'Renamed');
+
+                for (const [method, url, body] of [
+                    ['PUT', `/${_id}`, { name: 'x' }], ['DELETE', `/${_id}`], ['POST', `/${_id}/items`, item],
+                    ['DELETE', '/not-an-id']
+                ]) assert.equal((await theirs(method, url, body)).status, 404);
+
+                const [saved] = (await mine('GET', '')).data.watchlists;
+                assert.equal(saved.items.length, 1);
+                assert.equal((await mine('DELETE', `/${_id}/items/${saved.items[0]._id}`)).data.watchlist.items.length, 0);
+                assert.equal((await mine('DELETE', `/${_id}`)).status, 200);
+            });
+
+            test('contact messages are saved', async () => {
+                const user = await signUp();
+                const body = { name: 'A', email: 'a@example.com', subject: 'Hi', message: 'Hello' };
+                assert.equal((await call('POST', '/api/contact', { body })).status, 401);
+                assert.equal((await call('POST', '/api/contact', { token: user.token, body: { ...body, message: ' ' } })).status, 400);
+                assert.equal((await call('POST', '/api/contact', { token: user.token, body: { ...body, message: 'x'.repeat(5001) } })).status, 400);
+                assert.equal((await call('POST', '/api/contact', { token: user.token, body })).status, 201);
+            });
+
+            test('without JWT_SECRET, a private key is kept in the database across restarts', async () => {
+                const start = async () => {
+                    const port = await freePort();
+                    const server = spawn('node', [SERVER], {
+                        env: { ...isolatedEnv, PORT: port, MONGODB_URI: mongoUri, JWT_SECRET: '' }
+                    });
+                    const url = `http://localhost:${port}`;
+                    for (let i = 0; i < 100; i++) {
+                        const status = await fetch(`${url}/api/status`).then(r => r.json(), () => null);
+                        if (status?.accounts === 'mongodb') break;
+                        await new Promise(resolve => setTimeout(resolve, 100));
+                    }
+                    return { server, url };
+                };
+                const { username, password } = await signUp();
+                const first = await start();
+                const login = await fetch(`${first.url}/api/auth/login`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ emailOrUsername: username, password })
+                });
+                const { token } = await login.json();
+                first.server.kill();
+
+                const second = await start();
+                const me = await fetch(`${second.url}/api/auth/user`, { headers: { Authorization: `Bearer ${token}` } });
+                second.server.kill();
+                assert.equal(me.status, 200);
+                // Not the key used by the server that has JWT_SECRET set
+                assert.throws(() => jwt.verify(token, JWT_SECRET));
+            });
+        }
 
         test('the Cashfree secret never reaches the logs', () => {
             assert.ok(!output.includes('cashfree-secret'));

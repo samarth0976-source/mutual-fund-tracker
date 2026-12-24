@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { API_URL } from '../config';
+import { api } from '../services/api';
+import { formatDate } from '../utils/format';
 
 // Cashfree can take a few seconds to mark an order as paid
 const PENDING_RETRIES = 5;
@@ -21,19 +22,7 @@ const PaymentStatus = () => {
         if (!orderId) return;
         let cancelled = false;
 
-        const verifyOnce = async () => {
-            const response = await fetch(`${API_URL}/api/payment/verify`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ orderId })
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || data.message || 'Verification failed');
-            return data;
-        };
+        const verifyOnce = () => api('/payment/verify', { method: 'POST', body: { orderId } });
 
         const verifyPayment = async () => {
             try {
@@ -77,49 +66,45 @@ const PaymentStatus = () => {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50">
-            <div className="bg-white p-8 rounded-xl shadow-lg max-w-md w-full text-center">
+        <div className="py-10 flex items-center justify-center">
+            <div className="bg-surface border border-border p-8 rounded-xl shadow-lg max-w-md w-full text-center">
                 {status === 'verifying' && (
                     <>
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-                        <h2 className="text-xl font-semibold">Verifying Payment...</h2>
+                        <div className="animate-spin rounded-full h-12 w-12 border-2 border-border border-t-primary mx-auto mb-4"></div>
+                        <h2 className="text-xl font-semibold text-text">Verifying Payment...</h2>
                     </>
                 )}
 
                 {status === 'success' && (
                     <>
-                        <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="w-16 h-16 bg-success/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg className="w-8 h-8 text-success" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                             </svg>
                         </div>
-                        <h2 className="text-2xl font-bold text-green-600 mb-2">Payment Successful!</h2>
-                        <p className="text-gray-600 mb-2">Your Pro subscription is now active.</p>
+                        <h2 className="text-2xl font-bold text-success mb-2">Payment Successful!</h2>
+                        <p className="text-muted mb-2">Your Pro subscription is now active.</p>
                         {user && (
-                            <p className="text-sm text-gray-500 mb-4">Valid until: {new Date(user.subscriptionExpiry).toLocaleDateString('en-IN', {
-                                year: 'numeric',
-                                month: 'long',
-                                day: 'numeric'
-                            })}</p>
+                            <p className="text-sm text-muted mb-4">Valid until: {formatDate(user.subscriptionExpiry)}</p>
                         )}
-                        <p className="text-sm text-gray-400 mt-4">
-                            Redirecting to dashboard in <span className="font-bold text-blue-600">{countdown}</span> seconds...
+                        <p className="text-sm text-muted mt-4">
+                            Redirecting to dashboard in <span className="font-bold text-primary">{countdown}</span> seconds...
                         </p>
                     </>
                 )}
 
                 {status === 'failed' && (
                     <>
-                        <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <svg className="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="w-16 h-16 bg-danger/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg className="w-8 h-8 text-danger" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
                         </div>
-                        <h2 className="text-2xl font-bold text-red-600 mb-2">Payment Failed</h2>
-                        <p className="text-gray-600">We couldn't verify your payment.</p>
+                        <h2 className="text-2xl font-bold text-danger mb-2">Payment Failed</h2>
+                        <p className="text-muted">We couldn't verify your payment.</p>
                         <button
                             onClick={() => navigate('/payment')}
-                            className="mt-6 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
+                            className="mt-6 bg-primary text-white px-6 py-2 rounded-lg hover:opacity-90"
                         >
                             Try Again
                         </button>
@@ -128,20 +113,20 @@ const PaymentStatus = () => {
 
                 {(status === 'pending' || status === 'error') && (
                     <>
-                        <h2 className="text-2xl font-bold text-yellow-600 mb-2">
+                        <h2 className="text-2xl font-bold text-warning mb-2">
                             {status === 'pending' ? 'Payment Processing' : "Couldn't Check Your Payment"}
                         </h2>
-                        <p className="text-gray-600">
+                        <p className="text-muted">
                             {orderId
                                 ? "If money has left your account, please don't pay again. Check again in a minute."
                                 : 'This link has no order number.'}
                         </p>
                         {orderId && (
                             <>
-                                <p className="text-sm text-gray-500 mt-2">Order: {orderId}</p>
+                                <p className="text-sm text-muted mt-2">Order: {orderId}</p>
                                 <button
                                     onClick={checkAgain}
-                                    className="mt-6 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
+                                    className="mt-6 bg-primary text-white px-6 py-2 rounded-lg hover:opacity-90"
                                 >
                                     Check Again
                                 </button>

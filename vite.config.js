@@ -5,28 +5,14 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   build: {
-    // Increase chunk size warning limit
-    chunkSizeWarningLimit: 600,
+    target: 'es2022',
     rollupOptions: {
       output: {
-        // Manual chunk splitting for better caching
+        // Kept apart from our own code so returning visitors don't download it again after each update
         manualChunks: {
-          // React ecosystem
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-          // Icons (large library)
-          'vendor-icons': ['lucide-react'],
-          // Chart libraries if any
-        }
-      }
+        },
+      },
     },
-    // Enable source maps for production debugging
-    sourcemap: false,
-    // Minification options
-    minify: 'esbuild',
-    target: 'es2020'
   },
-  // Optimize deps
-  optimizeDeps: {
-    include: ['react', 'react-dom', 'react-router-dom', 'lucide-react']
-  }
 })

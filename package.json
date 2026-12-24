@@ -6,29 +6,23 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint .",
+    "lint": "eslint src lib routes models test server.js manage_users.js public/sw.js vite.config.js",
     "preview": "vite preview",
     "start": "node server.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
-    "@mathieuc/tradingview": "^3.5.2",
     "@upstash/redis": "^1.35.7",
     "axios": "^1.13.2",
     "bcrypt": "^6.0.0",
-    "cheerio": "^1.1.2",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.6",
-    "framer-motion": "^12.23.24",
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.555.0",
     "mongoose": "^9.0.0",
-    "node-cache": "^5.1.2",
-    "node-cron": "^4.2.1",
-    "puppeteer": "^24.31.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.9.6",
@@ -47,5 +41,8 @@
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.18",
     "vite": "^7.2.4"
+  },
+  "engines": {
+    "node": ">=20.19"
   }
 }

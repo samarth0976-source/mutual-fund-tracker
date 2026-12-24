@@ -47,7 +47,6 @@ watchlistSchema.pre('save', function () {
 });
 
 // Index for faster queries
-watchlistSchema.index({ userId: 1 });
 watchlistSchema.index({ userId: 1, name: 1 });
 
 export default mongoose.model('Watchlist', watchlistSchema);

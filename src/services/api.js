@@ -1,236 +1,37 @@
 import { API_URL } from '../config';
-const BASE_URL = "https://api.mfapi.in/mf";
 
-let fundsCache = null;
+export const SESSION_EXPIRED_EVENT = 'fundx:session-expired';
 
-export const getTopMutualFunds = async (limit = 20, sortBy = '6M') => {
-    try {
-        // Use pre-calculated top funds from backend
-        const response = await fetch(`${API_URL}/api/top-funds?limit=${limit}&sortBy=${sortBy}`);
-
-        if (response.ok) {
-            const data = await response.json();
-            if (data.funds && Array.isArray(data.funds)) {
-                // Return data in the format Dashboard expects (already enriched!)
-                return data.funds.map(fund => ({
-                    id: fund.id,
-                    name: fund.name,
-                    category: fund.category,
-                    nav: fund.nav?.toFixed(2) || '0.00',
-                    rating: Math.floor(Math.random() * 2) + 4,
-                    rank: fund.rank,
-                    // Map returns to Dashboard expected format
-                    return1d: fund.returns?.['1M'] ? (parseFloat(fund.returns['1M']) / 22).toFixed(2) : '0.00', // Approximate 1D
-                    return6m: fund.returns?.['6M'] || '0.00',
-                    return1y: fund.returns?.['1Y'] || '0.00',
-                    return3m: fund.returns?.['3M'] || '0.00',
-                    // Keep original returns too
-                    returns: fund.returns,
-                    isPreCalculated: true
-                }));
-            }
-        }
-
-        // Fallback to basic MFAPI if backend fails
-        console.warn("Top funds API failed, using basic fund list");
-        if (!fundsCache) {
-            const fallbackResponse = await fetch(BASE_URL);
-            if (!fallbackResponse.ok) throw new Error('Failed to fetch funds');
-            fundsCache = await fallbackResponse.json();
-        }
-        return fundsCache.slice(0, limit).map(fund => ({
-            id: fund.schemeCode,
-            name: fund.schemeName,
-            rating: Math.floor(Math.random() * 2) + 4,
-            isPreCalculated: false
-        }));
-    } catch (error) {
-        console.error("Error fetching top mutual funds:", error);
-        return [];
+export class ApiError extends Error {
+    constructor(message, status = 0) {
+        super(message);
+        this.status = status; // 0 when the server couldn't be reached
     }
-};
+}
 
-export const getAllMutualFunds = async () => {
+/** Calls the backend with the saved login and returns its JSON. Throws ApiError on any failure. */
+export const api = async (path, { method = 'GET', body } = {}) => {
+    const token = localStorage.getItem('token');
+
+    let response;
     try {
-        if (!fundsCache) {
-            const response = await fetch(BASE_URL);
-            if (!response.ok) throw new Error('Failed to fetch funds');
-            fundsCache = await response.json();
-        }
-
-        // Return top 100 mutual funds for Market page
-        return fundsCache.slice(0, 100).map(fund => ({
-            id: fund.schemeCode,
-            name: fund.schemeName,
-            rating: Math.floor(Math.random() * 2) + 4
-        }));
-    } catch (error) {
-        console.error("Error fetching all mutual funds:", error);
-        return [];
-    }
-};
-
-export const getFundDetails = async (schemeCode, { refresh = false } = {}) => {
-    try {
-        const response = await fetch(`${BASE_URL}/${schemeCode}`);
-        if (!response.ok) throw new Error('Failed to fetch fund details');
-        const data = await response.json();
-
-        const navHistory = data.data;
-        const currentNav = parseFloat(navHistory[0].nav);
-
-        const getNavAgo = (days) => {
-            if (navHistory.length <= days) return parseFloat(navHistory[navHistory.length - 1].nav);
-            return parseFloat(navHistory[days].nav);
-        };
-
-        const calculateReturn = (days) => {
-            const pastNav = getNavAgo(days);
-            if (!pastNav) return 0;
-            return (((currentNav - pastNav) / pastNav) * 100).toFixed(2);
-        };
-
-        const getRealHoldings = async () => {
-            try {
-                let cleanName = data.meta.scheme_name
-                    .replace(/Direct/g, '')
-                    .replace(/Plan/g, '')
-                    .replace(/Growth/g, '')
-                    .replace(/Option/g, '')
-                    .replace(/[^a-zA-Z0-9\s]/g, ' ')
-                    .replace(/\s+/g, ' ')
-                    .trim();
-
-                if (cleanName.includes("ICICI") && cleanName.includes("Bluechip")) {
-                    cleanName = "ICICI Prudential Bluechip Fund";
-                }
-
-                const fetchHoldings = async (searchName) => {
-                    const schemeCode = data.meta.scheme_code || '';
-                    const url = `${API_URL}/api/holdings?name=${encodeURIComponent(searchName)}&schemeCode=${schemeCode}${refresh ? '&refresh=true' : ''}`;
-                    const response = await fetch(url);
-
-                    if (!response.ok) {
-                        const errText = await response.text();
-                        console.error("Proxy Response Error:", response.status, errText);
-                        throw new Error(`Proxy error: ${response.status}`);
-                    }
-                    return await response.json();
-                };
-
-                try {
-                    return await fetchHoldings(cleanName);
-                } catch (err) {
-                    console.warn(`First attempt failed for ${cleanName}, retrying with shorter name...`);
-                    const shortName = cleanName.split(' ').slice(0, 3).join(' ');
-                    if (shortName !== cleanName && shortName.length > 5) {
-                        return await fetchHoldings(shortName);
-                    }
-                    throw err;
-                }
-            } catch (e) {
-                console.warn("Proxy fetch failed, falling back to simulation:", e);
-                return { error: e.message };
-            }
-        };
-
-        // No more simulated data - return empty when real data is unavailable
-
-        let holdingsData = await getRealHoldings();
-        let proxyError = null;
-
-        if (!holdingsData || holdingsData.error) {
-            proxyError = holdingsData ? holdingsData.error : "Unknown error";
-            console.warn("Holdings fetch failed, returning empty array");
-            holdingsData = [];
-        }
-
-        if (holdingsData.holdings && Array.isArray(holdingsData.holdings)) {
-            holdingsData = holdingsData.holdings;
-        }
-
-        return {
-            id: data.meta.scheme_code,
-            name: data.meta.scheme_name,
-            category: data.meta.fund_house,
-            nav: currentNav,
-            returns: {
-                '1D': calculateReturn(1),
-                '1W': calculateReturn(7),
-                '1M': calculateReturn(30),
-                '1Y': calculateReturn(365),
-                '3Y': calculateReturn(365 * 3),
-                '5Y': calculateReturn(365 * 5),
+        response = await fetch(`${API_URL}/api${path}`, {
+            method,
+            headers: {
+                ...(token && { Authorization: `Bearer ${token}` }),
+                ...(body && { 'Content-Type': 'application/json' })
             },
-            history: navHistory.slice(0, 300).reverse().map(item => {
-                const [day, month, year] = item.date.split('-');
-                return {
-                    date: `${year}-${month}-${day}`,
-                    nav: parseFloat(item.nav)
-                };
-            }),
-            holdings: holdingsData,
-            isRealData: !proxyError && holdingsData.filter(h => h.isReal).length >= holdingsData.length * 0.5,
-            proxyError: proxyError
-        };
-    } catch (error) {
-        console.error("Error fetching fund details:", error);
-        console.error("Error details:", {
-            message: error.message,
-            schemeCode: schemeCode,
-            stack: error.stack
+            body: body && JSON.stringify(body)
         });
-        return null;
+    } catch {
+        throw new ApiError("Can't reach the server. Check your connection and try again.");
     }
-};
 
-export const enrichDashboardFunds = async (funds) => {
-    const promises = funds.map(async (fund) => {
-        try {
-            const response = await fetch(`${BASE_URL}/${fund.id}`);
-            if (!response.ok) throw new Error('Failed to fetch fund details');
-            const data = await response.json();
+    const data = await response.json().catch(() => null);
+    if (response.ok && data) return data;
 
-            const navHistory = data.data;
-            const currentNav = parseFloat(navHistory[0].nav);
-
-            const getNavAgo = (days) => {
-                if (navHistory.length <= days) return parseFloat(navHistory[navHistory.length - 1].nav);
-                return parseFloat(navHistory[days].nav);
-            };
-
-            const calculateReturn = (days) => {
-                const pastNav = getNavAgo(days);
-                if (!pastNav) return 0;
-                return (((currentNav - pastNav) / pastNav) * 100).toFixed(2);
-            };
-
-            return {
-                ...fund,
-                nav: currentNav.toFixed(2),
-                return1d: calculateReturn(1),
-                return6m: calculateReturn(180),
-                return1y: calculateReturn(365),
-                return3y: calculateReturn(365 * 3)
-            };
-        } catch (e) {
-            console.error(`Error enriching fund ${fund.id}:`, e);
-            return fund;
-        }
-    });
-    return Promise.all(promises);
-};
-
-// Pro feature: the backend checks the subscription
-export const searchFunds = async (query) => {
-    try {
-        const response = await fetch(`${API_URL}/api/funds/search?q=${encodeURIComponent(query)}`, {
-            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-        });
-        if (!response.ok) throw new Error(`Search failed: ${response.status}`);
-        return (await response.json()).funds;
-    } catch (error) {
-        console.error("Error searching funds:", error);
-        return [];
+    if (token && ['Invalid or expired token', 'Access token required'].includes(data?.error)) {
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
+    throw new ApiError(data?.error || data?.message || 'Something went wrong. Please try again.', response.status || 500);
 };
