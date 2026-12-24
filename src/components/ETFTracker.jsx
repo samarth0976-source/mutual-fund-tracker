@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { TrendingUp, TrendingDown, Search, RefreshCw, BarChart3, AlertCircle } from 'lucide-react';
 import { SkeletonList } from './SkeletonLoader';
 import { LiveDot } from './PriceDisplay';
+import { API_URL } from '../config';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 // Popular Indian ETFs with their NSE symbols
 const POPULAR_ETFS = [
@@ -39,7 +39,7 @@ const ETFTracker = ({ compact = false }) => {
             setError(null);
 
             // Try fetching from backend first
-            const response = await fetch(`${BACKEND_URL}/api/etf-prices`);
+            const response = await fetch(`${API_URL}/api/etf-prices`);
 
             if (response.ok) {
                 const data = await response.json();

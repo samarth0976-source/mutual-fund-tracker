@@ -1,15 +1,13 @@
 import React, { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Check, Shield, Zap, CreditCard } from 'lucide-react';
+import { API_URL } from '../config';
 
 const PaymentPage = () => {
-    const { user } = useAuth();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
     const handleSubscribe = async () => {
         setLoading(true);

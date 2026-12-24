@@ -3,9 +3,9 @@ import { ChevronDown, ChevronLeft, ChevronRight, Star, Search, TrendingUp, BarCh
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import ETFTracker from '../components/ETFTracker';
 import MarketIndices from '../components/MarketIndices';
+import { API_URL } from '../config';
 
 const FUNDS_PER_PAGE = 20;
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 // Filter chip component
 const FilterChip = ({ label, active, onClick, hasDropdown }) => (

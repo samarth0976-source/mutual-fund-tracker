@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { API_URL } from '../config';
 
 const AuthContext = createContext(null);
 
@@ -6,7 +7,6 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    const API_URL = import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_API_URL || '';
 
     useEffect(() => {
         // Check if user is logged in on mount
@@ -78,7 +78,8 @@ export const AuthProvider = ({ children }) => {
         setUser(null);
     };
 
-    const refreshUser = async () => {
+    // Stable across renders, so effects can safely depend on it
+    const refreshUser = useCallback(async () => {
         const token = localStorage.getItem('token');
         if (token) {
             try {
@@ -96,7 +97,7 @@ export const AuthProvider = ({ children }) => {
                 console.error('Failed to refresh user:', error);
             }
         }
-    };
+    }, []);
 
     return (
         <AuthContext.Provider value={{ user, login, signup, logout, refreshUser, loading, isAuthenticated: !!user }}>

@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { TrendingUp, TrendingDown, RefreshCw, Activity } from 'lucide-react';
 import { SkeletonMarketCard } from './SkeletonLoader';
 import { LiveDot } from './PriceDisplay';
+import { API_URL } from '../config';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const MarketIndices = () => {
     const [indices, setIndices] = useState([]);
@@ -14,7 +14,7 @@ const MarketIndices = () => {
     const fetchIndices = async () => {
         try {
             setRefreshing(true);
-            const response = await fetch(`${BACKEND_URL}/api/kotak/indices`);
+            const response = await fetch(`${API_URL}/api/kotak/indices`);
             if (response.ok) {
                 const data = await response.json();
                 // Server now always returns 6 indices (with isError flag if data unavailable)

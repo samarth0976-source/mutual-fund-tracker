@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, TrendingUp, TrendingDown, Activity, DollarSign, Calendar } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import AddToWatchlistButton from '../components/AddToWatchlistButton';
+import { API_URL } from '../config';
 
 const StockDetails = () => {
     const { name } = useParams();
@@ -16,7 +17,6 @@ const StockDetails = () => {
             setLoading(true);
             setError(null);
             try {
-                const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
                 const response = await fetch(`${API_URL}/api/stock/details?name=${encodeURIComponent(name)}`);
 
                 if (!response.ok) {

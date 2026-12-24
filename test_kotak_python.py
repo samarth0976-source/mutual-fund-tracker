@@ -3,12 +3,13 @@
 
 from neo_api_client import NeoAPI
 import json
+import os
 
-# Your credentials
-CONSUMER_KEY = '8b8fd30e-a2de-4914-ba8b-795c8ef663cb'
-MOBILE = '+918851415822'
-UCC = 'Y6QV2'
-MPIN = '270108'
+# Credentials come from the environment (see .env.example)
+CONSUMER_KEY = os.environ['KOTAK_ACCESS_TOKEN']
+MOBILE = os.environ['KOTAK_MOBILE']
+UCC = os.environ['KOTAK_UCC']
+MPIN = os.environ['KOTAK_MPIN']
 
 print("🔐 Kotak Neo API - Python SDK Test")
 print("=" * 50)

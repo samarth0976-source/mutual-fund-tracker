@@ -4,8 +4,8 @@ import {
     Bookmark, Plus, Trash2, Edit2, Check, X, ChevronDown, ChevronRight,
     TrendingUp, BarChart3, LineChart, ExternalLink
 } from 'lucide-react';
+import { API_URL } from '../config';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const Watchlist = () => {
     const navigate = useNavigate();
@@ -36,7 +36,7 @@ const Watchlist = () => {
         try {
             const token = localStorage.getItem('token');
             console.log('Fetching watchlists with token:', token ? 'present' : 'missing');
-            const response = await fetch(`${BACKEND_URL}/api/watchlist`, {
+            const response = await fetch(`${API_URL}/api/watchlist`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             console.log('Fetch response status:', response.status);
@@ -68,7 +68,7 @@ const Watchlist = () => {
             const token = localStorage.getItem('token');
             console.log('Creating watchlist with token:', token ? 'present' : 'missing');
 
-            const response = await fetch(`${BACKEND_URL}/api/watchlist`, {
+            const response = await fetch(`${API_URL}/api/watchlist`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -101,7 +101,7 @@ const Watchlist = () => {
         if (!editName.trim()) return;
         try {
             const token = localStorage.getItem('token');
-            await fetch(`${BACKEND_URL}/api/watchlist/${id}`, {
+            await fetch(`${API_URL}/api/watchlist/${id}`, {
                 method: 'PUT',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -119,7 +119,7 @@ const Watchlist = () => {
     const deleteWatchlist = async (id) => {
         try {
             const token = localStorage.getItem('token');
-            await fetch(`${BACKEND_URL}/api/watchlist/${id}`, {
+            await fetch(`${API_URL}/api/watchlist/${id}`, {
                 method: 'DELETE',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
@@ -133,7 +133,7 @@ const Watchlist = () => {
     const removeItem = async (watchlistId, itemId) => {
         try {
             const token = localStorage.getItem('token');
-            await fetch(`${BACKEND_URL}/api/watchlist/${watchlistId}/items/${itemId}`, {
+            await fetch(`${API_URL}/api/watchlist/${watchlistId}/items/${itemId}`, {
                 method: 'DELETE',
                 headers: { 'Authorization': `Bearer ${token}` }
             });

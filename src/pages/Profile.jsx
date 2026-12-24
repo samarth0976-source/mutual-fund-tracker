@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { User, Mail, Shield, Key, Calendar, AlertCircle, CreditCard } from 'lucide-react';
+import { API_URL } from '../config';
 
 const Profile = () => {
     const { user, logout } = useAuth();
@@ -11,7 +12,6 @@ const Profile = () => {
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [deleteConfirmation, setDeleteConfirmation] = useState('');
 
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
     const handleRenew = async () => {
         setLoading(true);

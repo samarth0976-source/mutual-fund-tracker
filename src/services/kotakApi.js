@@ -1,7 +1,7 @@
+import { API_URL } from '../config';
 // Kotak Neo API Service for ETFs and Live Market Data
 // This service provides real-time quotes for ETFs and market indices
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 // Cache for ETF and quote data
 let etfCache = null;
@@ -39,7 +39,7 @@ export const MARKET_INDICES = [
 export const getLiveQuotes = async (symbols, exchange = 'nse_cm') => {
     try {
         const response = await fetch(
-            `${BACKEND_URL}/api/kotak/quotes?symbols=${encodeURIComponent(symbols.join(','))}&exchange=${exchange}`
+            `${API_URL}/api/kotak/quotes?symbols=${encodeURIComponent(symbols.join(','))}&exchange=${exchange}`
         );
 
         if (!response.ok) {
@@ -59,7 +59,7 @@ export const getLiveQuotes = async (symbols, exchange = 'nse_cm') => {
  */
 export const getMarketIndices = async () => {
     try {
-        const response = await fetch(`${BACKEND_URL}/api/kotak/indices`);
+        const response = await fetch(`${API_URL}/api/kotak/indices`);
 
         if (!response.ok) {
             throw new Error('Failed to fetch market indices');
@@ -95,7 +95,7 @@ export const getETFPrices = async (symbols = null) => {
             return etfCache;
         }
 
-        const response = await fetch(`${BACKEND_URL}/api/kotak/etfs`);
+        const response = await fetch(`${API_URL}/api/kotak/etfs`);
 
         if (!response.ok) {
             throw new Error('Failed to fetch ETF prices');
@@ -131,7 +131,7 @@ export const getETFPrices = async (symbols = null) => {
  */
 export const getScripMaster = async (segment = 'nse_cm') => {
     try {
-        const response = await fetch(`${BACKEND_URL}/api/kotak/scrip-master?segment=${segment}`);
+        const response = await fetch(`${API_URL}/api/kotak/scrip-master?segment=${segment}`);
 
         if (!response.ok) {
             throw new Error('Failed to fetch scrip master');
@@ -153,7 +153,7 @@ export const searchETFs = async (query) => {
     if (!query || query.length < 2) return [];
 
     try {
-        const response = await fetch(`${BACKEND_URL}/api/kotak/search-etf?q=${encodeURIComponent(query)}`);
+        const response = await fetch(`${API_URL}/api/kotak/search-etf?q=${encodeURIComponent(query)}`);
 
         if (!response.ok) {
             throw new Error('Failed to search ETFs');

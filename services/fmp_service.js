@@ -1,7 +1,7 @@
+import 'dotenv/config';
 import axios from 'axios';
 
-// Placeholder key - User needs to replace this
-const API_KEY = 'TYvsr54aHi7OBuXntmZQJgTUWsYdhp77';
+const API_KEY = process.env.FMP_API_KEY;
 
 const BASE_URL = 'https://financialmodelingprep.com/api/v3';
 
@@ -15,7 +15,7 @@ const cleanName = (name) => {
 };
 
 export const searchSymbol = async (companyName) => {
-    if (API_KEY === 'YOUR_API_KEY') {
+    if (!API_KEY) {
         console.warn("FMP API Key is missing. Please provide a valid key.");
         return null;
     }

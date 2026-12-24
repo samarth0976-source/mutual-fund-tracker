@@ -1,12 +1,12 @@
+import { API_URL } from '../config';
 const BASE_URL = "https://api.mfapi.in/mf";
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "";
 
 let fundsCache = null;
 
 export const getTopMutualFunds = async (limit = 20, sortBy = '6M') => {
     try {
         // Use pre-calculated top funds from backend
-        const response = await fetch(`${BACKEND_URL}/api/top-funds?limit=${limit}&sortBy=${sortBy}`);
+        const response = await fetch(`${API_URL}/api/top-funds?limit=${limit}&sortBy=${sortBy}`);
 
         if (response.ok) {
             const data = await response.json();
@@ -70,7 +70,7 @@ export const getAllMutualFunds = async () => {
     }
 };
 
-export const getFundDetails = async (schemeCode) => {
+export const getFundDetails = async (schemeCode, { refresh = false } = {}) => {
     try {
         const response = await fetch(`${BASE_URL}/${schemeCode}`);
         if (!response.ok) throw new Error('Failed to fetch fund details');
@@ -107,7 +107,7 @@ export const getFundDetails = async (schemeCode) => {
 
                 const fetchHoldings = async (searchName) => {
                     const schemeCode = data.meta.scheme_code || '';
-                    const url = `${BACKEND_URL}/api/holdings?name=${encodeURIComponent(searchName)}&schemeCode=${schemeCode}`;
+                    const url = `${API_URL}/api/holdings?name=${encodeURIComponent(searchName)}&schemeCode=${schemeCode}${refresh ? '&refresh=true' : ''}`;
                     const response = await fetch(url);
 
                     if (!response.ok) {
@@ -221,24 +221,14 @@ export const enrichDashboardFunds = async (funds) => {
     return Promise.all(promises);
 };
 
+// Pro feature: the backend checks the subscription
 export const searchFunds = async (query) => {
     try {
-        if (!fundsCache) {
-            const response = await fetch(BASE_URL);
-            if (!response.ok) throw new Error('Failed to fetch funds');
-            fundsCache = await response.json();
-        }
-
-        const searchTerm = query.toLowerCase();
-        const results = fundsCache
-            .filter(f => f.schemeName.toLowerCase().includes(searchTerm))
-            .slice(0, 10)
-            .map(fund => ({
-                id: fund.schemeCode,
-                name: fund.schemeName
-            }));
-
-        return results;
+        const response = await fetch(`${API_URL}/api/funds/search?q=${encodeURIComponent(query)}`, {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        if (!response.ok) throw new Error(`Search failed: ${response.status}`);
+        return (await response.json()).funds;
     } catch (error) {
         console.error("Error searching funds:", error);
         return [];

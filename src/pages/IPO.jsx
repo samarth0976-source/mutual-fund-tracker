@@ -4,8 +4,8 @@ import {
     ArrowUpRight, ArrowDownRight, RefreshCw, AlertCircle,
     Building2, BarChart3
 } from 'lucide-react';
+import { API_URL } from '../config';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const IPO = () => {
     const [activeTab, setActiveTab] = useState('ongoing');
@@ -22,7 +22,7 @@ const IPO = () => {
         setLoading(true);
         setError(null);
         try {
-            const url = `${BACKEND_URL}/api/ipo`;
+            const url = `${API_URL}/api/ipo`;
             console.log('Fetching IPO data from:', url);
             const response = await fetch(url);
             console.log('IPO response status:', response.status, 'content-type:', response.headers.get('content-type'));

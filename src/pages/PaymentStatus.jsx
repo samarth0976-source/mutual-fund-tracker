@@ -1,64 +1,80 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { API_URL } from '../config';
+
+// Cashfree can take a few seconds to mark an order as paid
+const PENDING_RETRIES = 5;
+const PENDING_RETRY_MS = 3000;
 
 const PaymentStatus = () => {
     const [searchParams] = useSearchParams();
     const orderId = searchParams.get('order_id');
     const navigate = useNavigate();
-    const { refreshUser, user: contextUser } = useAuth();
-    const [status, setStatus] = useState('verifying');
+    const { refreshUser } = useAuth();
+    const [status, setStatus] = useState(orderId ? 'verifying' : 'error');
+    const [attempt, setAttempt] = useState(0); // Increase to check again
     const [countdown, setCountdown] = useState(5);
     const [user, setUser] = useState(null);
 
     useEffect(() => {
+        if (!orderId) return;
+        let cancelled = false;
+
+        const verifyOnce = async () => {
+            const response = await fetch(`${API_URL}/api/payment/verify`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${localStorage.getItem('token')}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ orderId })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || data.message || 'Verification failed');
+            return data;
+        };
+
         const verifyPayment = async () => {
-            if (!orderId) {
-                setStatus('error');
-                return;
-            }
-
             try {
-                const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-                const token = localStorage.getItem('token');
-
-                const response = await fetch(`${API_URL}/api/payment/verify`, {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ orderId })
-                });
-
-                const data = await response.json();
+                let data = await verifyOnce();
+                for (let i = 0; i < PENDING_RETRIES && data.status === 'pending' && !cancelled; i++) {
+                    await new Promise(resolve => setTimeout(resolve, PENDING_RETRY_MS));
+                    if (!cancelled) data = await verifyOnce();
+                }
+                if (cancelled) return;
 
                 if (data.success) {
-                    setStatus('success');
                     setUser(data.user);
-                    await refreshUser(); // Update context user state
+                    setStatus('success');
+                    refreshUser(); // Update context user state
                 } else {
-                    setStatus('failed');
+                    setStatus(data.status === 'pending' ? 'pending' : 'failed');
                 }
             } catch (error) {
                 console.error("Verification error:", error);
-                setStatus('error');
+                if (!cancelled) setStatus('error');
             }
         };
 
         verifyPayment();
-    }, [orderId, refreshUser]);
+        return () => { cancelled = true; };
+    }, [orderId, attempt, refreshUser]);
 
     useEffect(() => {
-        if (status === 'success' && countdown > 0) {
-            const timer = setTimeout(() => {
-                setCountdown(countdown - 1);
-            }, 1000);
-            return () => clearTimeout(timer);
-        } else if (status === 'success' && countdown === 0) {
-            window.location.href = 'https://mutual-fund-tracker-one.vercel.app/';
+        if (status !== 'success') return;
+        if (countdown === 0) {
+            navigate('/');
+            return;
         }
-    }, [status, countdown]);
+        const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
+        return () => clearTimeout(timer);
+    }, [status, countdown, navigate]);
+
+    const checkAgain = () => {
+        setStatus('verifying');
+        setAttempt(attempt + 1);
+    };
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -107,6 +123,30 @@ const PaymentStatus = () => {
                         >
                             Try Again
                         </button>
+                    </>
+                )}
+
+                {(status === 'pending' || status === 'error') && (
+                    <>
+                        <h2 className="text-2xl font-bold text-yellow-600 mb-2">
+                            {status === 'pending' ? 'Payment Processing' : "Couldn't Check Your Payment"}
+                        </h2>
+                        <p className="text-gray-600">
+                            {orderId
+                                ? "If money has left your account, please don't pay again. Check again in a minute."
+                                : 'This link has no order number.'}
+                        </p>
+                        {orderId && (
+                            <>
+                                <p className="text-sm text-gray-500 mt-2">Order: {orderId}</p>
+                                <button
+                                    onClick={checkAgain}
+                                    className="mt-6 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
+                                >
+                                    Check Again
+                                </button>
+                            </>
+                        )}
                     </>
                 )}
             </div>

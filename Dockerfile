@@ -47,6 +47,7 @@ ARG CACHEBUST=1
 # Copy backend source code (must be after CACHEBUST to avoid caching old versions)
 COPY server.js ./
 COPY models ./models
+COPY lib ./lib
 # Copy other necessary backend files/folders if any (e.g., utils, services)
 # COPY services ./services 
 # COPY utils ./utils

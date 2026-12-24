@@ -7,24 +7,50 @@ import puppeteer from 'puppeteer';
 import axios from 'axios';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import fs from 'fs/promises';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import https from 'https';
 import mongoose from 'mongoose';
 import cron from 'node-cron';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import * as cheerio from 'cheerio';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const TradingView = require('@mathieuc/tradingview');
 import { Redis } from '@upstash/redis';
+import { createUserStore, toPublicUser } from './lib/userStore.js';
+import { createCashfreeClient, checkOrder, isValidOrderId, PRO_DAYS } from './lib/payments.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const port = process.env.PORT || 3001;
+
+// Secret key for signing logins. Anyone who knows it can log in as any user, so there is no default.
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'your-secret-key-change-this-in-production') {
+    console.error('❌ JWT_SECRET is not set to a private value. Generate one with:');
+    console.error(`   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`);
+    process.exit(1);
+}
+
+// Number of proxies in front of the server, needed to see real client IPs for rate limiting
+app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
+
+// Maintenance endpoints need the ADMIN_KEY value in an x-admin-key header
+const ADMIN_KEY = process.env.ADMIN_KEY;
+const requireAdmin = (req, res, next) => {
+    if (!ADMIN_KEY) {
+        return res.status(503).json({ error: 'Admin endpoints are disabled. Set ADMIN_KEY to enable them.' });
+    }
+    const digest = (value) => crypto.createHash('sha256').update(value).digest();
+    if (!crypto.timingSafeEqual(digest(req.get('x-admin-key') || ''), digest(ADMIN_KEY))) {
+        return res.status(403).json({ error: 'Admin key required' });
+    }
+    next();
+};
 
 // IMPORTANT: Middleware must come BEFORE routes
 app.use(cors());
@@ -197,8 +223,8 @@ app.get('/api/ipo', async (req, res) => {
 
 // NOTE: Static files are served AFTER all API routes - see end of file
 
-// Cache clear endpoint for debugging
-app.post('/api/cache/clear', async (req, res) => {
+// Cache clear endpoint for debugging (admin only)
+app.post('/api/cache/clear', requireAdmin, async (req, res) => {
     holdingsCache.flushAll();
     stockDetailsCache.flushAll();
     searchCache.flushAll();
@@ -217,14 +243,15 @@ app.post('/api/cache/clear', async (req, res) => {
     res.json({ success: true, message: 'All caches cleared (Memory + Redis)' });
 });
 
-// Secret key for JWT
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-this-in-production';
-const USERS_FILE = path.join(__dirname, 'users.json');
+const USERS_FILE = process.env.USERS_FILE || path.join(__dirname, 'users.json');
 
 // Cashfree Configuration
-const CASHFREE_APP_ID = process.env.CASHFREE_APP_ID;
-const CASHFREE_SECRET = process.env.CASHFREE_SECRET;
-const CASHFREE_BASE_URL = 'https://api.cashfree.com/pg/orders';
+const cashfree = createCashfreeClient({
+    appId: process.env.CASHFREE_APP_ID,
+    secret: process.env.CASHFREE_SECRET,
+    baseUrl: process.env.CASHFREE_BASE_URL || 'https://api.cashfree.com/pg',
+    returnUrlBase: (process.env.FRONTEND_URL || 'https://mutual-fund-tracker-one.vercel.app').replace(/\/+$/, '')
+});
 
 // Groww API URLs
 const GROWW_SEARCH_URL = 'https://groww.in/v1/api/search/v3/query/global/st_query?page=0&query=';
@@ -307,6 +334,8 @@ if (MONGODB_URI) {
 } else {
     console.log('ℹ️  No MONGODB_URI found, using file-based storage');
 }
+
+const userStore = createUserStore({ User, Watchlist, usersFile: USERS_FILE });
 
 // News Scraper Setup
 let newsCache = [];
@@ -713,6 +742,8 @@ const processBatch = async (batch) => {
     }));
 };
 
+const HOLDINGS_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
+
 app.get('/api/holdings', async (req, res) => {
     const { name, schemeCode, refresh } = req.query;
     if (!name) {
@@ -728,40 +759,29 @@ app.get('/api/holdings', async (req, res) => {
 
         console.log(`🔍 Holdings request: name="${name.substring(0, 40)}", schemeCode=${schemeCode}, refresh=${refresh}, cacheKey=${holdingsCacheKey}`);
 
-        // Skip cache if refresh=true
-        if (refresh !== 'true') {
-            // Check Redis first (persistent cache)
-            const redisData = await redisGet(holdingsCacheKey);
-            if (redisData) {
-                console.log(`📦 Redis HIT for ${schemeCode}: ${name.substring(0, 30)}`);
-                return res.json({
-                    ...redisData,
-                    meta: {
-                        ...redisData.meta,
-                        cached: true,
-                        cacheSource: 'redis',
-                        cacheKey: holdingsCacheKey
-                    }
-                });
-            }
+        // Check Redis first (persistent cache), then memory
+        let cacheSource = 'redis';
+        let cachedHoldings = await redisGet(holdingsCacheKey);
+        if (!cachedHoldings) {
+            cacheSource = 'memory';
+            cachedHoldings = holdingsCache.get(holdingsCacheKey);
+        }
 
-            // Check NodeCache as fallback
-            const cachedHoldings = holdingsCache.get(holdingsCacheKey);
-            if (cachedHoldings) {
-                console.log(`📦 Memory HIT for ${schemeCode}: ${name.substring(0, 30)}`);
-                await redisSet(holdingsCacheKey, cachedHoldings);
-                return res.json({
-                    ...cachedHoldings,
-                    meta: {
-                        ...cachedHoldings.meta,
-                        cached: true,
-                        cacheSource: 'memory',
-                        cacheKey: holdingsCacheKey
-                    }
-                });
-            }
-        } else {
-            console.log(`🔄 Refresh requested - bypassing cache for ${schemeCode}`);
+        // refresh=true skips the cache, but not for data fetched moments ago:
+        // anyone can call this, and each refetch hits the upstream sites.
+        const cacheAge = Date.now() - new Date(cachedHoldings?.meta?.timestamp || 0).getTime();
+        if (cachedHoldings && (refresh !== 'true' || cacheAge < HOLDINGS_REFRESH_COOLDOWN_MS)) {
+            console.log(`📦 ${cacheSource} HIT for ${schemeCode}: ${name.substring(0, 30)}`);
+            if (cacheSource === 'memory') await redisSet(holdingsCacheKey, cachedHoldings);
+            return res.json({
+                ...cachedHoldings,
+                meta: {
+                    ...cachedHoldings.meta,
+                    cached: true,
+                    cacheSource,
+                    cacheKey: holdingsCacheKey
+                }
+            });
         }
 
         // Try Python Holdings Service first (yahooquery)
@@ -1114,11 +1134,11 @@ app.get('/api/stock/returns', async (req, res) => {
 
 // ============ KOTAK NEO API INTEGRATION ============
 
-// Kotak API Configuration
-const KOTAK_ACCESS_TOKEN = process.env.KOTAK_ACCESS_TOKEN || '8b8fd30e-a2de-4914-ba8b-795c8ef663cb';
-const KOTAK_MOBILE = process.env.KOTAK_MOBILE || '+918851415822';
-const KOTAK_UCC = process.env.KOTAK_UCC || 'Y6QV2';
-const KOTAK_MPIN = process.env.KOTAK_MPIN || '270108';
+// Kotak API Configuration (optional - without it the app shows no live market data)
+const KOTAK_ACCESS_TOKEN = process.env.KOTAK_ACCESS_TOKEN;
+const KOTAK_MOBILE = process.env.KOTAK_MOBILE;
+const KOTAK_UCC = process.env.KOTAK_UCC;
+const KOTAK_MPIN = process.env.KOTAK_MPIN;
 
 // Kotak session state
 let kotakSession = {
@@ -1198,6 +1218,7 @@ const loginKotak = async (totp) => {
 
 // Get quotes without full authentication (uses access token directly)
 const getKotakQuotes = async (symbols, exchange = 'nse_cm') => {
+    if (!KOTAK_ACCESS_TOKEN) return null;
     try {
         // Use a working base URL from previous successful calls
         const baseUrl = kotakSession.baseUrl || 'https://mis.kotaksecurities.com';
@@ -1234,6 +1255,8 @@ app.get('/api/kotak/indices', async (req, res) => {
 
         // Try Kotak API first
         try {
+            if (!KOTAK_ACCESS_TOKEN) throw new Error('KOTAK_ACCESS_TOKEN is not set');
+
             const baseUrl = kotakSession.baseUrl || 'https://mis.kotaksecurities.com';
             const url = `${baseUrl}/script-details/1.0/quotes/neosymbol/nse_cm|Nifty 50,nse_cm|Nifty Bank,nse_cm|NIFTY IT,nse_cm|NIFTY MID 50,nse_cm|NIFTY FIN SERVICE,bse_cm|SENSEX/all`;
 
@@ -1380,7 +1403,7 @@ app.get('/api/kotak/etfs', async (req, res) => {
         // Get scrip master to find ETF symbols
         let etfs = scripMasterCache.get('etf_list');
 
-        if (!etfs) {
+        if (!etfs && KOTAK_ACCESS_TOKEN) {
             // Fetch scrip master and filter ETFs
             const baseUrl = kotakSession.baseUrl || 'https://mis.kotaksecurities.com';
             const pathsRes = await fetch(`${baseUrl}/script-details/1.0/masterscrip/file-paths`, {
@@ -1435,6 +1458,8 @@ app.get('/api/kotak/etfs', async (req, res) => {
         const query = symbols.map(s => `nse_cm|${s}`).join(',');
 
         try {
+            if (!KOTAK_ACCESS_TOKEN) throw new Error('KOTAK_ACCESS_TOKEN is not set');
+
             const quotesRes = await fetch(
                 `${baseUrl}/script-details/1.0/quotes/neosymbol/${encodeURIComponent(query)}/ltp`,
                 { headers: { 'Authorization': KOTAK_ACCESS_TOKEN } }
@@ -1492,8 +1517,12 @@ app.get('/api/kotak/search-etf', async (req, res) => {
 });
 
 // Endpoint: Kotak login with TOTP (manual trigger)
-app.post('/api/kotak/login', async (req, res) => {
+app.post('/api/kotak/login', requireAdmin, async (req, res) => {
     try {
+        if (!KOTAK_ACCESS_TOKEN || !KOTAK_MOBILE || !KOTAK_UCC || !KOTAK_MPIN) {
+            return res.status(503).json({ error: 'Kotak credentials are not configured' });
+        }
+
         const { totp } = req.body;
         if (!totp) {
             return res.status(400).json({ error: 'TOTP required' });
@@ -1706,7 +1735,7 @@ app.get('/api/top-funds', async (req, res) => {
 });
 
 // Trigger recalculation endpoint (for manual refresh)
-app.post('/api/top-funds/refresh', async (req, res) => {
+app.post('/api/top-funds/refresh', requireAdmin, async (req, res) => {
     console.log('🔄 Manual top funds refresh triggered');
     const result = await calculateTopFunds();
     if (result) {
@@ -1724,19 +1753,6 @@ cron.schedule('30 23 * * *', () => {
 
 // ============ AUTHENTICATION SYSTEM ============
 
-const readUsers = async () => {
-    try {
-        const data = await fs.readFile(USERS_FILE, 'utf-8');
-        return JSON.parse(data);
-    } catch (error) {
-        return [];
-    }
-};
-
-const writeUsers = async (users) => {
-    await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2));
-};
-
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
@@ -1745,7 +1761,7 @@ const authenticateToken = (req, res, next) => {
         return res.status(401).json({ error: 'Access token required' });
     }
 
-    jwt.verify(token, JWT_SECRET, (err, user) => {
+    jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }, (err, user) => {
         if (err) {
             return res.status(403).json({ error: 'Invalid or expired token' });
         }
@@ -1754,11 +1770,46 @@ const authenticateToken = (req, res, next) => {
     });
 };
 
-app.post('/api/auth/signup', async (req, res) => {
+// Loads the account and lets the request through only with an active Pro subscription.
+// The isPro value inside the token isn't used: it can be up to 7 days out of date.
+const requirePro = async (req, res, next) => {
     try {
-        const { username, email, password } = req.body;
+        const user = await userStore.expireIfLapsed(await userStore.findById(req.user.id));
+        if (!user?.isPro) {
+            return res.status(403).json({ error: 'This is a Pro feature' });
+        }
+        next();
+    } catch (error) {
+        console.error('Pro check error:', error);
+        res.status(500).json({ error: 'Server error' });
+    }
+};
 
-        if (!username || !email || !password) {
+// 10 failed logins per account and IP address every 15 minutes
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${String(req.body?.emailOrUsername).toLowerCase()}`,
+    message: { error: 'Too many failed logins. Please try again in 15 minutes.' }
+});
+
+const signupLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 50,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many signups. Please try again later.' }
+});
+
+app.post('/api/auth/signup', signupLimiter, async (req, res) => {
+    try {
+        const { username, email, password } = req.body || {};
+
+        // Requiring strings also stops MongoDB query operators being sent as objects
+        if (![username, email, password].every(value => typeof value === 'string' && value)) {
             return res.status(400).json({ error: 'All fields are required' });
         }
 
@@ -1796,13 +1847,6 @@ app.post('/api/auth/signup', async (req, res) => {
         }
 
         // File-based Fallback
-        const users = await readUsers();
-        const existingUser = users.find(u => u.email === email || u.username === username);
-
-        if (existingUser) {
-            return res.status(400).json({ error: 'User already exists' });
-        }
-
         const newUser = {
             id: Date.now().toString(),
             username,
@@ -1812,8 +1856,9 @@ app.post('/api/auth/signup', async (req, res) => {
             isPro: false
         };
 
-        users.push(newUser);
-        await writeUsers(users);
+        if (!await userStore.addFileUser(newUser)) {
+            return res.status(400).json({ error: 'User already exists' });
+        }
 
         const token = jwt.sign(
             { id: newUser.id, username: newUser.username, email: newUser.email, isPro: false },
@@ -1831,11 +1876,11 @@ app.post('/api/auth/signup', async (req, res) => {
     }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginLimiter, async (req, res) => {
     try {
-        const { emailOrUsername, password } = req.body;
+        const { emailOrUsername, password } = req.body || {};
 
-        if (!emailOrUsername || !password) {
+        if (![emailOrUsername, password].every(value => typeof value === 'string' && value)) {
             return res.status(400).json({ error: 'Credentials required' });
         }
 
@@ -1848,8 +1893,7 @@ app.post('/api/auth/login', async (req, res) => {
             });
         } else {
             // File-based Fallback
-            const users = await readUsers();
-            user = users.find(u => u.email === emailOrUsername || u.username === emailOrUsername);
+            user = await userStore.findFileUserByLogin(emailOrUsername);
         }
 
         if (!user) {
@@ -1879,110 +1923,29 @@ app.post('/api/auth/login', async (req, res) => {
     }
 });
 
-// Helper to check and update subscription status
-const checkAndUpdateSubscription = async (user) => {
-    if (!user.isPro || !user.subscriptionExpiry) {
-        return user;
-    }
-
-    const now = new Date();
-    const expiryDate = new Date(user.subscriptionExpiry);
-    const gracePeriodEnd = new Date(expiryDate.getTime() + 24 * 60 * 60 * 1000); // +24 hours
-
-    // If past grace period, downgrade to free
-    if (now > gracePeriodEnd) {
-        if (User && user instanceof User) {
-            user.isPro = false;
-            user.subscriptionExpiry = null;
-            await user.save();
-            return user;
-        } else {
-            const users = await readUsers();
-            const userIndex = users.findIndex(u => u.id === user.id);
-            if (userIndex !== -1) {
-                users[userIndex].isPro = false;
-                users[userIndex].subscriptionExpiry = null;
-                await writeUsers(users);
-                return users[userIndex];
-            }
-        }
-    }
-
-    return user;
-};
-
 app.get('/api/auth/user', authenticateToken, async (req, res) => {
-    let user;
+    try {
+        const user = await userStore.expireIfLapsed(await userStore.findById(req.user.id));
+        if (!user) return res.status(404).json({ error: 'User not found' });
 
-    if (User) {
-        try {
-            user = await User.findById(req.user.id);
-        } catch (e) {
-            // Handle invalid ObjectId if switching from file to DB
-            user = null;
-        }
+        res.json({ user: toPublicUser(user) });
+    } catch (error) {
+        console.error('Get user error:', error);
+        res.status(500).json({ error: 'Server error' });
     }
-
-    if (!user) {
-        const users = await readUsers();
-        user = users.find(u => u.id === req.user.id);
-    }
-
-    if (!user) return res.status(404).json({ error: "User not found" });
-
-    // Update subscription status
-    user = await checkAndUpdateSubscription(user);
-
-    // Calculate subscription metadata
-    let subscriptionData = {
-        isPro: user.isPro || false
-    };
-
-    if (user.isPro && user.subscriptionExpiry) {
-        const now = new Date();
-        const expiryDate = new Date(user.subscriptionExpiry);
-        const gracePeriodEnd = new Date(expiryDate.getTime() + 24 * 60 * 60 * 1000);
-
-        // Calculate days remaining
-        const msPerDay = 24 * 60 * 60 * 1000;
-        const daysRemaining = Math.max(0, Math.ceil((expiryDate - now) / msPerDay));
-
-        // Check if in grace period
-        const isGracePeriod = now > expiryDate && now <= gracePeriodEnd;
-
-        subscriptionData = {
-            ...subscriptionData,
-            subscriptionExpiry: user.subscriptionExpiry,
-            daysRemaining: daysRemaining,
-            isGracePeriod: isGracePeriod
-        };
-    }
-
-    res.json({
-        user: {
-            id: user.id,
-            username: user.username,
-            email: user.email,
-            ...subscriptionData
-        }
-    });
 });
 
 app.post('/api/auth/logout', (req, res) => {
     res.json({ message: 'Logged out successfully' });
 });
 
-// Delete account endpoint
+// Delete account endpoint - removes the user and their watchlists
 app.delete('/api/auth/account', authenticateToken, async (req, res) => {
     try {
-        const users = await readUsers();
-        const filteredUsers = users.filter(u => u.id !== req.user.id);
-
-        if (users.length === filteredUsers.length) {
+        if (!await userStore.deleteAccount(req.user.id)) {
             return res.status(404).json({ error: 'User not found' });
         }
 
-        await writeUsers(filteredUsers);
         res.json({ message: 'Account deleted successfully' });
     } catch (error) {
         console.error('Delete account error:', error);
@@ -2177,240 +2140,84 @@ app.get('/api/news', authenticateToken, async (req, res) => {
     }
 });
 
+// ============ FUND SEARCH (PRO) ============
+
+const FUND_LIST_TTL_MS = 24 * 60 * 60 * 1000;
+let fundList = { funds: null, fetchedAt: 0 };
+
+const getFundList = async () => {
+    if (!fundList.funds || Date.now() - fundList.fetchedAt > FUND_LIST_TTL_MS) {
+        const response = await axios.get(MFAPI_BASE, { timeout: 15000 });
+        if (!Array.isArray(response.data)) throw new Error('Unexpected fund list response');
+        fundList = { funds: response.data, fetchedAt: Date.now() };
+    }
+    return fundList.funds;
+};
+
+app.get('/api/funds/search', authenticateToken, requirePro, async (req, res) => {
+    const query = String(req.query.q || '').trim().toLowerCase();
+    if (query.length < 3) return res.json({ funds: [] });
+
+    try {
+        const funds = (await getFundList())
+            .filter(fund => fund.schemeName.toLowerCase().includes(query))
+            .slice(0, 10)
+            .map(fund => ({ id: fund.schemeCode, name: fund.schemeName }));
+        res.json({ funds });
+    } catch (error) {
+        console.error('Fund search error:', error.message);
+        res.status(502).json({ error: 'Fund search is unavailable' });
+    }
+});
+
 // ============ PAYMENT ROUTES ============
 
-app.post('/api/payment/create-order', authenticateToken, async (req, res) => {
+const requireCashfree = (req, res, next) => {
+    if (cashfree.isConfigured) return next();
+    console.error('CASHFREE_APP_ID and CASHFREE_SECRET are not set');
+    res.status(503).json({ error: 'Payments are not available right now' });
+};
+
+const createOrderHandler = (prefix) => async (req, res) => {
     try {
-        const orderId = `ORDER_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-
-        const requestPayload = {
-            order_amount: 50.00,
-            order_currency: "INR",
-            order_id: orderId,
-            customer_details: {
-                customer_id: req.user.id,
-                customer_phone: "9999999999",
-                customer_name: req.user.username,
-                customer_email: req.user.email
-            },
-            order_meta: {
-                return_url: `https://www.cashfree.com/devstudio/preview/pg/web/popupCheckout?order_id=${orderId}`
-            }
-        };
-
-        const postData = JSON.stringify(requestPayload);
-
-        const options = {
-            hostname: 'api.cashfree.com',
-            port: 443,
-            path: '/pg/orders',
-            method: 'POST',
-            headers: {
-                'x-client-id': CASHFREE_APP_ID.trim(),
-                'x-client-secret': CASHFREE_SECRET.trim(),
-                'x-api-version': '2025-01-01',
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Content-Length': Buffer.byteLength(postData)
-            }
-        };
-
-        console.log("Creating Cashfree order...");
-
-        const cashfreeRequest = https.request(options, (cashfreeRes) => {
-            let data = '';
-
-            cashfreeRes.on('data', (chunk) => {
-                data += chunk;
-            });
-
-            cashfreeRes.on('end', () => {
-                try {
-                    const responseData = JSON.parse(data);
-
-                    if (cashfreeRes.statusCode === 200) {
-                        console.log("Order Created Successfully");
-                        res.json(responseData);
-                    } else {
-                        console.error("Cashfree Error:", responseData);
-                        res.status(cashfreeRes.statusCode).json({ error: responseData.message || "Failed to create order" });
-                    }
-                } catch (parseError) {
-                    console.error("Error parsing response:", parseError);
-                    res.status(500).json({ error: "Invalid response from payment gateway" });
-                }
-            });
-        });
-
-        cashfreeRequest.on('error', (error) => {
-            console.error("Request Error:", error);
-            res.status(500).json({ error: "Failed to connect to payment gateway" });
-        });
-
-        cashfreeRequest.write(postData);
-        cashfreeRequest.end();
-
+        res.json(await cashfree.createOrder(req.user, prefix));
     } catch (error) {
-        console.error("Error creating order:", error.message);
-        res.status(500).json({ error: "Failed to create order" });
+        // Log only Cashfree's reply: the full error includes our API secret
+        console.error('Error creating order:', error.response?.data || error.message);
+        res.status(502).json({ error: 'Failed to create order' });
     }
-});
+};
 
-app.post('/api/payment/verify', authenticateToken, async (req, res) => {
-    try {
-        const { orderId } = req.body;
+app.post('/api/payment/create-order', authenticateToken, requireCashfree, createOrderHandler('ORDER'));
+app.post('/api/payment/renew', authenticateToken, requireCashfree, createOrderHandler('RENEW'));
 
-        const options = {
-            hostname: 'api.cashfree.com',
-            port: 443,
-            path: `/pg/orders/${orderId}/payments`,
-            method: 'GET',
-            headers: {
-                'x-client-id': CASHFREE_APP_ID.trim(),
-                'x-client-secret': CASHFREE_SECRET.trim(),
-                'x-api-version': '2025-01-01',
-                'Accept': 'application/json'
-            }
-        };
-
-        console.log("Verifying payment...");
-
-        const cashfreeRequest = https.request(options, (cashfreeRes) => {
-            let data = '';
-
-            cashfreeRes.on('data', (chunk) => {
-                data += chunk;
-            });
-
-            cashfreeRes.on('end', async () => {
-                try {
-                    const payments = JSON.parse(data);
-
-                    const successfulPayment = Array.isArray(payments) ?
-                        payments.find(payment => payment.payment_status === "SUCCESS") : null;
-
-                    if (successfulPayment) {
-                        const users = await readUsers();
-                        const userIndex = users.findIndex(u => u.id === req.user.id);
-
-                        if (userIndex !== -1) {
-                            const subscriptionExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-                            users[userIndex].isPro = true;
-                            users[userIndex].subscriptionExpiry = subscriptionExpiry;
-                            await writeUsers(users);
-
-                            return res.json({
-                                success: true,
-                                message: "Subscription activated",
-                                user: {
-                                    id: users[userIndex].id,
-                                    username: users[userIndex].username,
-                                    email: users[userIndex].email,
-                                    isPro: true,
-                                    subscriptionExpiry: subscriptionExpiry,
-                                    daysRemaining: 30,
-                                    isGracePeriod: false
-                                }
-                            });
-                        }
-                    }
-
-                    res.json({ success: false, message: "Payment not verified" });
-                } catch (parseError) {
-                    console.error("Error parsing verification response:", parseError);
-                    res.status(500).json({ error: "Invalid response from payment gateway" });
-                }
-            });
-        });
-
-        cashfreeRequest.on('error', (error) => {
-            console.error("Request Error:", error);
-            res.status(500).json({ error: "Failed to connect to payment gateway" });
-        });
-
-        cashfreeRequest.end();
-
-    } catch (error) {
-        console.error("Error verifying payment:", error.message);
-        res.status(500).json({ error: "Verification failed" });
+// Activates Pro for a paid order. Safe to call repeatedly: each order counts once.
+app.post('/api/payment/verify', authenticateToken, requireCashfree, async (req, res) => {
+    const { orderId } = req.body || {};
+    if (!isValidOrderId(orderId)) {
+        return res.status(400).json({ error: 'A valid orderId is required' });
     }
-});
 
-// Renewal endpoint
-app.post('/api/payment/renew', authenticateToken, async (req, res) => {
     try {
-        const orderId = `RENEW_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        const status = checkOrder(await cashfree.getOrder(orderId), req.user.id);
 
-        const requestPayload = {
-            order_amount: 50.00,
-            order_currency: "INR",
-            order_id: orderId,
-            customer_details: {
-                customer_id: req.user.id,
-                customer_phone: "9999999999",
-                customer_name: req.user.username,
-                customer_email: req.user.email
-            },
-            order_meta: {
-                return_url: `https://www.cashfree.com/devstudio/preview/pg/web/popupCheckout?order_id=${orderId}`
-            }
-        };
+        if (status === 'not_found') {
+            return res.status(404).json({ success: false, status, message: 'Order not found' });
+        }
+        if (status !== 'paid') {
+            return res.json({ success: false, status, message: 'Payment not verified' });
+        }
 
-        const postData = JSON.stringify(requestPayload);
+        const user = await userStore.redeemOrder(req.user.id, orderId, PRO_DAYS);
+        if (!user) {
+            console.error(`Order ${orderId} is paid but its user no longer exists`);
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
 
-        const options = {
-            hostname: 'api.cashfree.com',
-            port: 443,
-            path: '/pg/orders',
-            method: 'POST',
-            headers: {
-                'x-client-id': CASHFREE_APP_ID.trim(),
-                'x-client-secret': CASHFREE_SECRET.trim(),
-                'x-api-version': '2025-01-01',
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Content-Length': Buffer.byteLength(postData)
-            }
-        };
-
-        console.log("Creating Cashfree renewal order...");
-
-        const cashfreeRequest = https.request(options, (cashfreeRes) => {
-            let data = '';
-
-            cashfreeRes.on('data', (chunk) => {
-                data += chunk;
-            });
-
-            cashfreeRes.on('end', () => {
-                try {
-                    const responseData = JSON.parse(data);
-
-                    if (cashfreeRes.statusCode === 200) {
-                        console.log("Renewal Order Created Successfully");
-                        res.json(responseData);
-                    } else {
-                        console.error("Cashfree Error:", responseData);
-                        res.status(cashfreeRes.statusCode).json({ error: responseData.message || "Failed to create renewal order" });
-                    }
-                } catch (parseError) {
-                    console.error("Error parsing response:", parseError);
-                    res.status(500).json({ error: "Invalid response from payment gateway" });
-                }
-            });
-        });
-
-        cashfreeRequest.on('error', (error) => {
-            console.error("Request Error:", error);
-            res.status(500).json({ error: "Failed to connect to payment gateway" });
-        });
-
-        cashfreeRequest.write(postData);
-        cashfreeRequest.end();
-
+        res.json({ success: true, message: 'Subscription activated', user: toPublicUser(user) });
     } catch (error) {
-        console.error("Error creating renewal order:", error.message);
-        res.status(500).json({ error: "Failed to create renewal order" });
+        console.error('Error verifying payment:', error.response?.data || error.message);
+        res.status(502).json({ error: 'Verification failed' });
     }
 });
 

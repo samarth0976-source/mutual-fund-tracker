@@ -4,6 +4,7 @@ import { getFundDetails } from '../services/api';
 import { ArrowLeft, TrendingUp } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import AddToWatchlistButton from '../components/AddToWatchlistButton';
+import { API_URL } from '../config';
 
 const FundDetails = () => {
     const { id } = useParams();
@@ -19,10 +20,7 @@ const FundDetails = () => {
     const handleRefreshData = async () => {
         try {
             setRefreshing(true);
-            const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
-            await fetch(`${BACKEND_URL}/api/cache/clear`, { method: 'POST' });
-
-            const data = await getFundDetails(id);
+            const data = await getFundDetails(id, { refresh: true });
             setFund(data);
             setHoldingsKey(prev => prev + 1); // Trigger stock returns re-fetch
             setRefreshing(false);
@@ -56,11 +54,10 @@ const FundDetails = () => {
     useEffect(() => {
         if (!fund || !fund.holdings || fund.holdings.length === 0) return;
 
-        const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
         const fetchStockReturns = async (stockName, index) => {
             try {
-                const response = await fetch(`${BACKEND_URL}/api/stock/returns?name=${encodeURIComponent(stockName)}`);
+                const response = await fetch(`${API_URL}/api/stock/returns?name=${encodeURIComponent(stockName)}`);
                 if (response.ok) {
                     const returns = await response.json();
                     // Update the specific holding with returns
@@ -96,10 +93,9 @@ const FundDetails = () => {
         setAiError(null);
 
         try {
-            const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
             const token = localStorage.getItem('token');
 
-            const response = await fetch(`${BACKEND_URL}/api/ai/analyze`, {
+            const response = await fetch(`${API_URL}/api/ai/analyze`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,

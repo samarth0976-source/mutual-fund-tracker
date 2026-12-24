@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Bookmark, Plus, Check, ChevronDown, X } from 'lucide-react';
+import { API_URL } from '../config';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const AddToWatchlistButton = ({ type, itemId, name }) => {
     const [isOpen, setIsOpen] = useState(false);
@@ -28,7 +28,7 @@ const AddToWatchlistButton = ({ type, itemId, name }) => {
         setLoading(true);
         try {
             const token = localStorage.getItem('token');
-            const response = await fetch(`${BACKEND_URL}/api/watchlist`, {
+            const response = await fetch(`${API_URL}/api/watchlist`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (response.ok) {
@@ -61,14 +61,14 @@ const AddToWatchlistButton = ({ type, itemId, name }) => {
             if (inList) {
                 // Remove from watchlist
                 const itemEntry = watchlist.items.find(item => item.itemId === itemId && item.type === type);
-                await fetch(`${BACKEND_URL}/api/watchlist/${watchlist._id}/items/${itemEntry._id}`, {
+                await fetch(`${API_URL}/api/watchlist/${watchlist._id}/items/${itemEntry._id}`, {
                     method: 'DELETE',
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 showToast(`Removed from "${watchlist.name}"`);
             } else {
                 // Add to watchlist
-                await fetch(`${BACKEND_URL}/api/watchlist/${watchlist._id}/items`, {
+                await fetch(`${API_URL}/api/watchlist/${watchlist._id}/items`, {
                     method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`,
@@ -93,7 +93,7 @@ const AddToWatchlistButton = ({ type, itemId, name }) => {
             const token = localStorage.getItem('token');
             console.log('Creating watchlist with token:', token ? 'present' : 'missing');
 
-            const response = await fetch(`${BACKEND_URL}/api/watchlist`, {
+            const response = await fetch(`${API_URL}/api/watchlist`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,

@@ -4,6 +4,7 @@ import { searchFunds } from '../../services/api';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useMobile } from '../../contexts/MobileContext';
+import { API_URL } from '../../config';
 
 const Header = () => {
     const [query, setQuery] = useState('');
@@ -39,7 +40,6 @@ const Header = () => {
     useEffect(() => {
         const fetchNews = async () => {
             try {
-                const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
                 const token = localStorage.getItem('token');
                 const response = await fetch(`${API_URL}/api/news`, {
                     headers: { 'Authorization': `Bearer ${token}` }
