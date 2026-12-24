@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFinder, demandLevel, fits, matchEtfs, matchFunds, matchStocks, measureIpos, mondayOf } from '../lib/finder.js';
+import { createPatience } from '../lib/http.js';
 import { consistency, measure, measureStock, worstFall } from '../lib/metrics.js';
 import { checkPlan } from '../lib/plans.js';
 import { testPlan, usualMove } from '../src/utils/odds.js';
@@ -155,7 +156,8 @@ test('Weeks start on Monday in India', () => {
     assert.equal(mondayOf(Date.parse('2026-12-20T10:00:00Z')), '2026-12-14');
 });
 
-test('Measures in the background, once, and records the lists', async () => {
+/** A finder with made-up funds and one share. `loadNavs` returns or throws like the real one. */
+const setUp = ({ codes, loadNavs, patience }) => {
     const now = { fetchedAt: Date.now() };
     const loads = { funds: 0, stocks: 0 };
     const saved = [];
@@ -167,13 +169,12 @@ test('Measures in the background, once, and records the lists', async () => {
     };
     const stock = { symbol: 'S', name: 'Share', sector: 'Tech', price: 100, averageVolume: 1000, roe: 20, pe: 10, debtToEquity: 0, dividendYield: 4 };
     const finder = createFinder({
-        FinderList, ipos: {},
+        FinderList, ipos: {}, patience,
         funds: {
-            getCatalog: async () => ({ value: [fund('1', 'Hybrid', { nav: 50 }), fund('2', 'Hybrid', { nav: 50 })], ...now }),
+            getCatalog: async () => ({ value: codes.map(code => fund(code, 'Hybrid', { nav: 50 })), ...now }),
             loadNavs: async (code) => {
                 loads.funds++;
-                if (code === '2') throw new Error('Not reachable');
-                return { history: prices(8, 10).map(([time, value]) => ({ time, value })) };
+                return { history: await loadNavs(code) };
             }
         },
         market: {
@@ -186,14 +187,22 @@ test('Measures in the background, once, and records the lists', async () => {
             getStockIndex: async () => ({ bySymbol: new Map([['S', { price: 55 }]]) })
         }
     });
+    const finish = async () => {
+        while ((await finder.findFunds(needs)).preparing) await new Promise(resolve => setTimeout(resolve, 5));
+    };
+    return { finder, loads, saved, finish };
+};
+const goodNavs = prices(8, 10).map(([time, value]) => ({ time, value }));
 
+test('Measures in the background, once, and records the lists', async () => {
+    const { finder, loads, finish } = setUp({ codes: ['1', '2'], loadNavs: async () => goodNavs });
     const first = await finder.findFunds(needs);
     assert.equal(first.matched, 0);
     assert.ok(first.preparing, 'says that it is still measuring');
-    while ((await finder.findFunds(needs)).preparing) await new Promise(resolve => setTimeout(resolve, 5));
+    await finish();
 
     const after = await finder.findFunds(needs);
-    assert.equal(after.groups[0].funds[0].code, '1');
+    assert.equal(after.groups[0].funds.length, 2);
     assert.ok(after.evidence.madeMoney > 90 && after.evidence.onlyShares);
     assert.deepEqual(loads, { funds: 2, stocks: 1 }, 'measured once');
 
@@ -202,4 +211,42 @@ test('Measures in the background, once, and records the lists', async () => {
     assert.equal(dividends.length, 1);
     assert.ok(Math.abs(dividends[0].average - 10) < 1e-9, 'a 2-for-1 split is not a loss');
     assert.equal(dividends[0].nifty, 0);
+});
+
+test('Records nothing when many funds are missing', async () => {
+    const { finder, saved, finish } = setUp({
+        codes: ['1', '2'],
+        loadNavs: async (code) => {
+            if (code === '2') throw new Error('Not reachable');
+            return goodNavs;
+        }
+    });
+    await finder.findFunds(needs);
+    await finish();
+    assert.equal((await finder.findFunds(needs)).matched, 1, 'still shows what it has');
+    assert.equal(saved.length, 0);
+});
+
+test('Waits and tries again when a site is too busy', async () => {
+    const refuse = (status) => Object.assign(new Error(`Status ${status}`), { isAxiosError: true, response: { status, headers: {} } });
+    const patience = () => createPatience({ tries: 3, waitMs: 5 });
+    let refusals = 2;
+    const { finder, loads, saved, finish } = setUp({
+        codes: ['1'], patience,
+        loadNavs: async () => {
+            if (refusals-- > 0) throw refuse(429);
+            return goodNavs;
+        }
+    });
+    await finder.findFunds(needs);
+    await finish();
+    assert.equal(loads.funds, 3);
+    assert.ok(saved.length > 0);
+
+    let calls = 0;
+    const always = (status) => patience()(async () => { calls++; throw refuse(status); });
+    await assert.rejects(always(503));
+    assert.equal(calls, 3, 'gives up in the end');
+    await assert.rejects(always(404));
+    assert.equal(calls, 4, 'does not repeat what will not change');
 });
