@@ -1,19 +1,19 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Shield, Lock, Eye, Database, Bell, Mail, Globe } from 'lucide-react';
 
 const Privacy = () => {
-    const lastUpdated = "December 15, 2024";
+    const lastUpdated = "December 24, 2026";
 
     const sections = [
         {
             icon: <Database className="w-5 h-5" />,
             title: "Information We Collect",
             content: [
-                "Account Information: Email address, username, and password (encrypted) when you create an account.",
-                "Usage Data: How you interact with our app, including pages visited, features used, and preferences.",
-                "Device Information: Device type, operating system, and browser type for optimization purposes.",
-                "Financial Preferences: Watchlists, portfolio data, and investment preferences you choose to save."
+                "Account Information: Your email address, username and password when you create an account. The password is stored only in hashed form.",
+                "Watchlists: The funds, stocks and ETFs you choose to save.",
+                "Messages: What you send us through the contact page.",
+                "Payments: The order numbers of your Pro payments.",
+                "Connection Data: Your IP address, used briefly to limit repeated login attempts."
             ]
         },
         {
@@ -21,20 +21,17 @@ const Privacy = () => {
             title: "How We Use Your Information",
             content: [
                 "To provide and maintain our mutual fund tracking services.",
-                "To personalize your experience with relevant fund recommendations.",
-                "To send you important updates about your watchlists and market alerts (if enabled).",
-                "To improve our app based on usage patterns and feedback.",
-                "To provide AI-powered investment insights and analysis."
+                "To save your watchlists and manage your Pro subscription.",
+                "To answer the messages you send us."
             ]
         },
         {
             icon: <Shield className="w-5 h-5" />,
             title: "Data Security",
             content: [
-                "All passwords are encrypted using industry-standard bcrypt hashing.",
+                "Passwords are hashed with bcrypt, so we cannot read them.",
                 "Data transmission is secured with HTTPS/TLS encryption.",
-                "We do not store any payment information - all payments are processed securely by Cashfree.",
-                "Regular security audits are conducted to protect your data.",
+                "We never see your card or bank details. Cashfree processes all payments.",
                 "Access to user data is strictly limited to authorized personnel."
             ]
         },
@@ -42,10 +39,9 @@ const Privacy = () => {
             icon: <Globe className="w-5 h-5" />,
             title: "Third-Party Services",
             content: [
-                "Groww & MFAPI: For fetching mutual fund data and NAV information.",
-                "Cashfree: For secure payment processing (Pro subscriptions).",
-                "Google Gemini AI: For AI-powered fund analysis (Pro feature).",
-                "Kotak Securities API: For live market index data.",
+                "Groww, MFAPI, TradingView, Yahoo Finance and Moneycontrol: Our server gets market data from them. They receive no information about you.",
+                "Cashfree: Receives your username, email and user ID when you pay for Pro.",
+                "Google Gemini: Writes the fund analysis from public fund data. It receives no information about you.",
                 "We do not sell your personal data to any third parties."
             ]
         },
@@ -53,11 +49,9 @@ const Privacy = () => {
             icon: <Lock className="w-5 h-5" />,
             title: "Your Rights",
             content: [
-                "Access: You can request a copy of your personal data at any time.",
-                "Correction: You can update your account information through the app settings.",
-                "Deletion: You can delete your account and all associated data from the Profile page.",
-                "Portability: You can export your watchlists and preferences.",
-                "Opt-out: You can disable notifications and marketing communications."
+                "Access: You can ask us for a copy of your personal data at any time.",
+                "Correction: You can change your password on the Profile page, and ask us to correct anything else.",
+                "Deletion: You can delete your account and all associated data from the Profile page."
             ]
         },
         {
@@ -78,12 +72,12 @@ const Privacy = () => {
             <div className="flex items-center gap-3 mb-6">
                 <Link
                     to="/"
-                    className="p-2 hover:bg-white/5 rounded-lg transition-colors"
+                    className="p-2 hover:bg-fill rounded-lg transition-colors"
                 >
                     <ArrowLeft className="w-5 h-5 text-muted" />
                 </Link>
                 <div>
-                    <h1 className="text-xl lg:text-2xl font-bold text-white">Privacy Policy</h1>
+                    <h1 className="text-xl lg:text-2xl font-bold text-text">Privacy Policy</h1>
                     <p className="text-xs lg:text-sm text-muted">Last updated: {lastUpdated}</p>
                 </div>
             </div>
@@ -106,7 +100,7 @@ const Privacy = () => {
                             <div className="p-2 bg-primary/10 rounded-lg text-primary">
                                 {section.icon}
                             </div>
-                            <h2 className="text-base lg:text-lg font-bold text-white">{section.title}</h2>
+                            <h2 className="text-base lg:text-lg font-bold text-text">{section.title}</h2>
                         </div>
                         <ul className="space-y-2">
                             {section.content.map((item, i) => (
@@ -122,7 +116,7 @@ const Privacy = () => {
 
             {/* Children's Privacy */}
             <div className="bg-surface border border-border rounded-xl p-4 lg:p-6">
-                <h2 className="text-base lg:text-lg font-bold text-white mb-3">Children's Privacy</h2>
+                <h2 className="text-base lg:text-lg font-bold text-text mb-3">Children's Privacy</h2>
                 <p className="text-sm text-muted">
                     FundX is not intended for users under 13 years of age. We do not knowingly collect personal information from children. If you believe we have collected information from a child, please contact us immediately.
                 </p>
@@ -130,7 +124,7 @@ const Privacy = () => {
 
             {/* Changes to Policy */}
             <div className="bg-surface border border-border rounded-xl p-4 lg:p-6">
-                <h2 className="text-base lg:text-lg font-bold text-white mb-3">Changes to This Policy</h2>
+                <h2 className="text-base lg:text-lg font-bold text-text mb-3">Changes to This Policy</h2>
                 <p className="text-sm text-muted">
                     We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the "Last updated" date. Continued use of the app after changes constitutes acceptance of the updated policy.
                 </p>
@@ -140,14 +134,13 @@ const Privacy = () => {
             <div className="bg-gradient-to-br from-primary/10 to-secondary/10 border border-primary/20 rounded-xl p-4 lg:p-6">
                 <div className="flex items-center gap-3 mb-3">
                     <Mail className="w-5 h-5 text-primary" />
-                    <h2 className="text-base lg:text-lg font-bold text-white">Contact Us</h2>
+                    <h2 className="text-base lg:text-lg font-bold text-text">Contact Us</h2>
                 </div>
                 <p className="text-sm text-muted mb-3">
                     If you have any questions about this Privacy Policy or our data practices, please contact us:
                 </p>
                 <div className="space-y-1 text-sm">
-                    <p className="text-muted">Email: <a href="mailto:support@fundx.app" className="text-primary hover:underline">support@fundx.app</a></p>
-                    <p className="text-muted">Website: <Link to="/contact" className="text-primary hover:underline">Contact Page</Link></p>
+                    <p className="text-muted"><Link to="/contact" className="text-primary hover:underline">Contact Page</Link></p>
                 </div>
             </div>
 

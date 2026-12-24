@@ -27,14 +27,15 @@ const userSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
+    // Cashfree order IDs already used for this subscription, so none counts twice
+    redeemedOrders: {
+        type: [String],
+        default: []
+    },
     createdAt: {
         type: Date,
         default: Date.now
     }
 });
-
-// Index for faster queries
-userSchema.index({ email: 1 });
-userSchema.index({ username: 1 });
 
 export default mongoose.model('User', userSchema);

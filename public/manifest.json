@@ -1,13 +1,12 @@
 {
     "name": "FundX - Mutual Fund Tracker",
     "short_name": "FundX",
-    "description": "Track mutual funds, ETFs, and IPOs with AI-powered insights. Get live market data, portfolio tracking, and smart investment recommendations.",
+    "description": "Track mutual funds, ETFs, stocks and IPOs in India.",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
-    "orientation": "portrait",
-    "background_color": "#0a0a0a",
-    "theme_color": "#00e676",
+    "background_color": "#0a0a0f",
+    "theme_color": "#0a0a0f",
     "categories": [
         "finance",
         "business"
@@ -74,22 +73,6 @@
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "maskable"
-        }
-    ],
-    "screenshots": [
-        {
-            "src": "/screenshots/dashboard.png",
-            "sizes": "1080x1920",
-            "type": "image/png",
-            "form_factor": "narrow",
-            "label": "Dashboard with live market data"
-        },
-        {
-            "src": "/screenshots/fund-details.png",
-            "sizes": "1080x1920",
-            "type": "image/png",
-            "form_factor": "narrow",
-            "label": "Detailed fund analysis"
         }
     ],
     "shortcuts": [

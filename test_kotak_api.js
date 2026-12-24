@@ -1,10 +1,12 @@
 // KOTAK NEO API - Complete Authentication Flow
 // Based on official documentation
 
-const ACCESS_TOKEN = '8b8fd30e-a2de-4914-ba8b-795c8ef663cb';
-const MOBILE = '+918851415822';
-const UCC = 'Y6QV2';
-const MPIN = '270108';
+import 'dotenv/config';
+
+const ACCESS_TOKEN = process.env.KOTAK_ACCESS_TOKEN;
+const MOBILE = process.env.KOTAK_MOBILE;
+const UCC = process.env.KOTAK_UCC;
+const MPIN = process.env.KOTAK_MPIN;
 
 // Fixed login endpoints (per documentation)
 const LOGIN_URL = 'https://mis.kotaksecurities.com/login/1.0/tradeApiLogin';

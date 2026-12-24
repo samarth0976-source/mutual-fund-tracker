@@ -2,7 +2,10 @@ import 'dotenv/config';
 import mongoose from 'mongoose';
 import readline from 'readline';
 import bcrypt from 'bcrypt';
+import ContactMessage from './models/ContactMessage.js';
 import User from './models/User.js';
+import Watchlist from './models/Watchlist.js';
+import { createUserStore } from './lib/userStore.js';
 
 const rl = readline.createInterface({
     input: process.stdin,
@@ -96,14 +99,23 @@ const deleteUser = async () => {
     const confirm = await question(`Are you sure you want to delete ${email}? (yes/no): `);
 
     if (confirm.toLowerCase() === 'yes') {
-        const result = await User.deleteOne({ email });
-        if (result.deletedCount > 0) {
+        const user = await User.findOne({ email });
+        if (user && await createUserStore({ User, Watchlist, ContactMessage }).deleteAccount(user.id)) {
             console.log(`🗑️  User ${email} deleted.`);
         } else {
             console.log("❌ User not found.");
         }
     } else {
         console.log("Cancelled.");
+    }
+};
+
+const listMessages = async () => {
+    const messages = await ContactMessage.find({}).sort({ isPro: -1, createdAt: -1 }).limit(50);
+    if (messages.length === 0) console.log('No messages.');
+    for (const m of messages) {
+        console.log(`\n[${m.createdAt.toLocaleString()}] ${m.isPro ? '⭐ Pro ' : ''}${m.name} <${m.email}>`);
+        console.log(`Subject: ${m.subject}\n${m.message}`);
     }
 };
 
@@ -115,7 +127,8 @@ const main = async () => {
         console.log("2. Add User");
         console.log("3. Toggle Pro Status");
         console.log("4. Delete User");
-        console.log("5. Exit");
+        console.log("5. Read Contact Messages");
+        console.log("6. Exit");
 
         const choice = await question("Choose an option: ");
 
@@ -124,10 +137,12 @@ const main = async () => {
             case '2': await addUser(); break;
             case '3': await togglePro(); break;
             case '4': await deleteUser(); break;
-            case '5':
+            case '5': await listMessages(); break;
+            case '6':
                 console.log("Bye!");
                 await mongoose.disconnect();
                 process.exit(0);
+                break;
             default: console.log("Invalid option.");
         }
     }

@@ -1,5 +1,5 @@
 # Build Stage
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
@@ -16,19 +16,7 @@ COPY . .
 RUN npm run build
 
 # Production Stage
-FROM node:20-alpine
-
-# Install Chromium for Puppeteer
-RUN apk add --no-cache \
-    chromium \
-    nss \
-    freetype \
-    harfbuzz \
-    ca-certificates \
-    ttf-freefont
-
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+FROM node:22-alpine
 
 WORKDIR /app
 
@@ -36,23 +24,20 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install only production dependencies
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Copy built frontend from builder stage
 COPY --from=builder /app/dist ./dist
 
-# Cache bust for server.js changes
-ARG CACHEBUST=1
-
-# Copy backend source code (must be after CACHEBUST to avoid caching old versions)
+# Copy backend source code
 COPY server.js ./
 COPY models ./models
-# Copy other necessary backend files/folders if any (e.g., utils, services)
-# COPY services ./services 
-# COPY utils ./utils
+COPY lib ./lib
+COPY routes ./routes
 
-# Create a non-root user for security
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+# Run without root rights. /data holds users.json when no MongoDB is configured.
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup && mkdir /data && chown appuser /data
+ENV USERS_FILE=/data/users.json PORT=3000
 USER appuser
 
 # Expose the port

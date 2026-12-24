@@ -1,180 +1,77 @@
-import React, { useState } from 'react';
-import { LayoutDashboard, PieChart, TrendingUp, BarChart3, Settings, LogOut, Bookmark, Flame, X, Smartphone } from 'lucide-react';
-import { NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
+import { BarChart3, Bookmark, Flame, LayoutDashboard, LogOut, Settings, Smartphone, TrendingUp, X } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { useMobile } from '../../contexts/MobileContext';
-import AppDownload from '../AppDownload';
+import { useInstallPrompt } from '../../hooks/useInstallPrompt';
 
-const Sidebar = () => {
+const NAV_ITEMS = [
+    { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
+    { icon: TrendingUp, label: 'Mutual Funds', path: '/market' },
+    { icon: BarChart3, label: 'ETFs', path: '/etf' },
+    { icon: Flame, label: 'IPOs', path: '/ipo' },
+    { icon: Bookmark, label: 'Watchlist', path: '/watchlist' },
+    { icon: Settings, label: 'Settings', path: '/settings' }
+];
+
+const LEGAL_ITEMS = [
+    { label: 'Contact Us', path: '/contact' },
+    { label: 'Terms & Conditions', path: '/terms' },
+    { label: 'Refunds & Cancellations', path: '/refunds' },
+    { label: 'Privacy Policy', path: '/privacy' }
+];
+
+const Sidebar = ({ open, onClose }) => {
     const { logout } = useAuth();
-    const navigate = useNavigate();
-    const location = useLocation();
-    const { isMobile, isDrawerOpen, closeDrawer } = useMobile();
-    const [showAppDownload, setShowAppDownload] = useState(false);
+    const { pathname } = useLocation();
+    const install = useInstallPrompt();
 
-    const navItems = [
-        { icon: LayoutDashboard, label: 'Dashboard', path: '/', exact: true },
-        { icon: TrendingUp, label: 'Mutual Funds', path: '/market?tab=mf', checkTab: 'mf' },
-        { icon: BarChart3, label: 'ETF', path: '/market?tab=etf', checkTab: 'etf' },
-        { icon: Flame, label: 'IPO', path: '/ipo' },
-        { icon: Bookmark, label: 'Watchlist', path: '/watchlist' },
-        { icon: PieChart, label: 'Portfolio', path: '/portfolio' },
-        { icon: Settings, label: 'Settings', path: '/settings' },
-    ];
-
-    const handleLogout = () => {
-        logout();
-        navigate('/login');
-        closeDrawer();
-    };
-
-    const isItemActive = (item) => {
-        const currentPath = location.pathname;
-        const currentSearch = location.search;
-
-        if (item.checkTab) {
-            return currentPath === '/market' && currentSearch.includes(`tab=${item.checkTab}`);
-        }
-
-        if (item.exact) {
-            return currentPath === item.path;
-        }
-
-        return currentPath === item.path.split('?')[0];
-    };
-
-    const handleNavClick = () => {
-        if (isMobile) {
-            closeDrawer();
-        }
-    };
-
-    // Mobile: Show only when drawer is open
-    // Desktop: Always visible
-    const shouldShow = isMobile ? isDrawerOpen : true;
-
-    if (!shouldShow && isMobile) {
-        return null;
-    }
+    const linkClass = (path) => (pathname === path
+        ? 'bg-primary/10 text-primary'
+        : 'text-muted hover:bg-fill hover:text-text');
 
     return (
         <>
-            {/* Backdrop overlay for mobile */}
-            {isMobile && isDrawerOpen && (
-                <div
-                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
-                    onClick={closeDrawer}
-                />
-            )}
+            {open && <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden" onClick={onClose} />}
 
-            {/* Sidebar */}
-            <aside className={`
-                fixed left-0 top-0 h-screen w-64 bg-surface border-r border-border flex flex-col z-50
-                transition-transform duration-300 ease-in-out
-                ${isMobile ? (isDrawerOpen ? 'translate-x-0' : '-translate-x-full') : 'translate-x-0'}
-            `}>
+            <aside className={`fixed left-0 top-0 h-dvh w-64 bg-surface border-r border-border flex flex-col z-50
+                transition-[transform,visibility] duration-300 lg:visible lg:translate-x-0
+                ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
                 <div className="p-4 lg:p-6 flex items-center justify-between">
-                    <Link
-                        to="/"
-                        onClick={handleNavClick}
-                        className="flex items-center gap-2 lg:gap-3 hover:opacity-80 transition-opacity"
-                    >
-                        <img src="/logo.png" alt="FundX" className="w-8 h-8 lg:w-10 lg:h-10 rounded-lg object-contain" />
-                        <h1 className="text-lg lg:text-xl font-bold tracking-wider text-white">Fund<span className="text-primary">X</span></h1>
+                    <Link to="/" onClick={onClose} className="flex items-center gap-3 hover:opacity-80 transition-opacity">
+                        <img src="/icons/icon-96.png" alt="" className="w-9 h-9 rounded-lg" />
+                        <span className="text-xl font-bold tracking-wider text-text">Fund<span className="text-primary">X</span></span>
                     </Link>
-
-                    {/* Close button for mobile */}
-                    {isMobile && (
-                        <button
-                            onClick={closeDrawer}
-                            className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors lg:hidden"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
-                    )}
+                    <button onClick={onClose} aria-label="Close menu" className="p-2 rounded-lg text-muted hover:text-text lg:hidden">
+                        <X className="w-5 h-5" />
+                    </button>
                 </div>
 
-                <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
-                    {navItems.map((item) => (
-                        <NavLink
-                            key={item.path}
-                            to={item.path}
-                            onClick={handleNavClick}
-                            className={() =>
-                                `flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 group ${isItemActive(item)
-                                    ? 'bg-primary/10 text-primary shadow-[0_0_10px_rgba(99,102,241,0.1)]'
-                                    : 'text-muted hover:bg-white/5 hover:text-white'
-                                }`
-                            }
-                        >
-                            <item.icon className="w-5 h-5 transition-transform group-hover:scale-110" />
-                            <span className="font-medium">{item.label}</span>
-                        </NavLink>
+                <nav className="flex-1 overflow-y-auto px-4 py-2 space-y-1" aria-label="Main">
+                    {NAV_ITEMS.map(({ icon: Icon, label, path }) => (
+                        <Link key={path} to={path} onClick={onClose} aria-current={pathname === path ? 'page' : undefined}
+                            className={`flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-colors ${linkClass(path)}`}>
+                            <Icon className="w-5 h-5" /> {label}
+                        </Link>
+                    ))}
+                    <p className="text-xs font-semibold text-muted uppercase tracking-wider px-4 pt-6 pb-1">Help & legal</p>
+                    {LEGAL_ITEMS.map(({ label, path }) => (
+                        <Link key={path} to={path} onClick={onClose}
+                            className={`block px-4 py-2 rounded-lg text-sm transition-colors ${linkClass(path)}`}>
+                            {label}
+                        </Link>
                     ))}
                 </nav>
 
-                <div className="px-4 pb-4 space-y-2 border-t border-border pt-4">
-                    <p className="text-xs font-semibold text-muted uppercase tracking-wider px-4 mb-2">Legal</p>
-                    <NavLink
-                        to="/contact"
-                        onClick={handleNavClick}
-                        className="flex items-center gap-3 px-4 py-2 rounded-lg text-sm text-muted hover:bg-white/5 hover:text-white transition-all duration-300"
-                    >
-                        Contact Us
-                    </NavLink>
-                    <NavLink
-                        to="/terms"
-                        onClick={handleNavClick}
-                        className="flex items-center gap-3 px-4 py-2 rounded-lg text-sm text-muted hover:bg-white/5 hover:text-white transition-all duration-300"
-                    >
-                        Terms & Conditions
-                    </NavLink>
-                    <NavLink
-                        to="/refunds"
-                        onClick={handleNavClick}
-                        className="flex items-center gap-3 px-4 py-2 rounded-lg text-sm text-muted hover:bg-white/5 hover:text-white transition-all duration-300"
-                    >
-                        Refunds & Cancellations
-                    </NavLink>
-                    <NavLink
-                        to="/privacy"
-                        onClick={handleNavClick}
-                        className="flex items-center gap-3 px-4 py-2 rounded-lg text-sm text-muted hover:bg-white/5 hover:text-white transition-all duration-300"
-                    >
-                        Privacy Policy
-                    </NavLink>
-                </div>
-
-                {/* Get App & Logout */}
-                <div className="p-4 border-t border-border space-y-2">
-                    {/* Get App Button */}
-                    <button
-                        onClick={() => {
-                            setShowAppDownload(true);
-                            closeDrawer();
-                        }}
-                        className="flex items-center gap-3 px-4 py-3 w-full rounded-xl bg-gradient-to-r from-primary/10 to-secondary/10 border border-primary/20 text-primary hover:from-primary/20 hover:to-secondary/20 transition-all duration-300 group"
-                    >
-                        <Smartphone className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                        <span className="font-medium">Get the App</span>
-                        <span className="ml-auto text-xs bg-primary/20 px-2 py-0.5 rounded-full">New</span>
-                    </button>
-
-                    {/* Logout Button */}
-                    <button
-                        onClick={handleLogout}
-                        className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-muted hover:bg-danger/10 hover:text-danger transition-all duration-300"
-                    >
-                        <LogOut className="w-5 h-5" />
-                        <span className="font-medium">Logout</span>
+                <div className="p-4 border-t border-border space-y-1">
+                    {install && (
+                        <button onClick={install} className="flex items-center gap-3 px-4 py-3 w-full rounded-xl font-medium text-primary bg-primary/10 hover:bg-primary/20 transition-colors">
+                            <Smartphone className="w-5 h-5" /> Install app
+                        </button>
+                    )}
+                    <button onClick={logout} className="flex items-center gap-3 px-4 py-3 w-full rounded-xl font-medium text-muted hover:bg-danger/10 hover:text-danger transition-colors">
+                        <LogOut className="w-5 h-5" /> Log out
                     </button>
                 </div>
             </aside>
-
-            {/* App Download Modal */}
-            {showAppDownload && (
-                <AppDownload onClose={() => setShowAppDownload(false)} />
-            )}
         </>
     );
 };
