@@ -7,7 +7,7 @@ import { PAGES } from '../../utils/pages';
 import { Avatar } from '../ui';
 import News from './News';
 
-const MAIN = PAGES.slice(0, 6);
+const MAIN = PAGES.slice(0, 7);
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 export const Logo = () => (

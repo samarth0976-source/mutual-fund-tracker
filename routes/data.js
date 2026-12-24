@@ -106,8 +106,8 @@ export const createDataRoutes = ({ funds, market, ipos, news, ai, authenticate, 
     });
 
     router.get('/ipo', async (req, res) => {
-        const { value, fetchedAt } = await ipos.getIpos();
-        res.json({ ...value, updatedAt: new Date(fetchedAt).toISOString() });
+        const { value: { ongoing, upcoming, closed }, fetchedAt } = await ipos.getIpos();
+        res.json({ ongoing, upcoming, closed, updatedAt: new Date(fetchedAt).toISOString() });
     });
 
     router.get('/ipo/:id', async (req, res) => {

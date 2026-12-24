@@ -125,6 +125,12 @@ for (const { name, mongoUri } of storages) {
         const verify = (user, orderId) => call('POST', '/api/payment/verify', { token: user.token, body: { orderId } });
         const getUser = async (user) => (await call('GET', '/api/auth/user', { token: user.token })).data.user;
 
+        test('the finder only accepts real answers', async () => {
+            for (const query of ['funds', 'funds?horizon=long&fall=7&aim=growth', 'etfs?horizon=__proto__&fall=10&aim=steady', 'stocks?style=lucky']) {
+                assert.equal((await call('GET', `/api/finder/${query}`)).status, 400, query);
+            }
+        });
+
         test('a paid order activates Pro for 30 days', async () => {
             const user = await signUp();
             const { data } = await verify(user, await createOrder(user));
@@ -319,6 +325,29 @@ for (const { name, mongoUri } of storages) {
                 assert.equal(saved.items.length, 1);
                 assert.equal((await mine('DELETE', `/${_id}/items/${saved.items[0]._id}`)).data.watchlist.items.length, 0);
                 assert.equal((await mine('DELETE', `/${_id}`)).status, 200);
+            });
+
+            test('price plans: only sensible ones are saved, and nobody else can see or remove them', async () => {
+                const [user, other] = [await signUp(), await signUp()];
+                assert.equal((await call('GET', '/api/plans')).status, 401);
+                assert.deepEqual((await call('GET', '/api/plans', { token: user.token })).data, { plans: [] });
+                const valid = { symbol: 'TCS', price: 100, target: 110, stop: 95 };
+                for (const change of [{ target: 90 }, { stop: 105 }, { stop: 0 }, { price: '100' }, { target: { $gt: 0 } }]) {
+                    assert.equal((await call('POST', '/api/plans', { token: user.token, body: { ...valid, ...change } })).status, 400, JSON.stringify(change));
+                }
+
+                const db = await mongoose.createConnection(mongoUri).asPromise();
+                const TradePlan = db.collection('tradeplans');
+                const add = () => TradePlan.insertOne({ ...valid, userId: String(user.id), type: 'stock', name: 'TCS', date: '2026-01-01' });
+                const { insertedId } = await add();
+                assert.equal((await call('DELETE', `/api/plans/${insertedId}`, { token: other.token })).status, 404);
+                assert.equal((await call('DELETE', '/api/plans/not-an-id', { token: user.token })).status, 404);
+                assert.equal((await call('DELETE', `/api/plans/${insertedId}`, { token: user.token })).status, 200);
+
+                await add();
+                assert.equal((await call('DELETE', '/api/auth/account', { token: user.token })).status, 200);
+                assert.equal(await TradePlan.countDocuments({ userId: String(user.id) }), 0);
+                await db.close();
             });
 
             test('portfolio: only valid entries are saved, and nobody else can change them', async () => {

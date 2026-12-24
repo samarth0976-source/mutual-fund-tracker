@@ -208,13 +208,17 @@ const Portfolio = () => {
     const [params, setParams] = useSearchParams();
     const { data, error, loading, reload } = useApi('/portfolio');
     const [adding, setAdding] = useState(false);
-    const [importing, setImporting] = useState(false);
+    const [importing, setImporting] = useState(() => params.has('import'));
     const [tab, setTab] = useState('holdings');
     useTitle('Portfolio');
 
     const close = () => {
         setAdding(false);
         if (params.has('add')) setParams({}, { replace: true });
+    };
+    const closeImport = () => {
+        setImporting(false);
+        if (params.has('import')) setParams({}, { replace: true });
     };
     const saved = (item) => {
         close();
@@ -250,7 +254,7 @@ const Portfolio = () => {
                 </>
             )}
 
-            {importing && data && <ImportDialog entries={data.entries} onClose={() => setImporting(false)} onDone={(count) => { setImporting(false); toast(`${count} ${count === 1 ? 'fund' : 'funds'} imported`); reload(); }} />}
+            {importing && data && <ImportDialog entries={data.entries} onClose={closeImport} onDone={(count) => { closeImport(); toast(`${count} ${count === 1 ? 'fund' : 'funds'} imported`); reload(); }} />}
             {params.get('add') ? <AddFromLink link={params.get('add')} onClose={close} onSaved={saved} /> : adding && <AddEntryDialog onClose={close} onSaved={saved} />}
         </div>
     );

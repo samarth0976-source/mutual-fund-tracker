@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Coins, Gem, Layers, PieChart, Rocket, Star, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowRight, Coins, Compass, FileUp, Gem, Layers, PieChart, Rocket, Star, TrendingUp, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Heatmap from '../components/charts/Heatmap';
 import LineChart from '../components/charts/LineChart';
@@ -41,7 +41,10 @@ const PortfolioCard = () => {
                 <div>
                     <h2 className="font-display text-2xl font-semibold leading-tight lg:text-3xl">See what your money really earned</h2>
                     <p className="mt-2 max-w-md text-sm opacity-75">Import one statement, or add your funds and shares yourself. FundX follows their value, your yearly return, and how you did against the NIFTY 50.</p>
-                    <Link to="/portfolio" className="button mt-5 bg-on-ink text-ink hover:opacity-90">Build my portfolio <ArrowRight className="h-4 w-4" /></Link>
+                    <div className="mt-5 flex flex-wrap gap-2">
+                        <Link to="/portfolio?import=1" className="button bg-on-ink text-ink hover:opacity-90"><FileUp className="h-4 w-4" /> Import statement</Link>
+                        <Link to="/portfolio" className="button border border-on-ink/40 text-on-ink hover:bg-on-ink/10">Add by hand</Link>
+                    </div>
                 </div>
             </section>
         );
@@ -196,6 +199,11 @@ const Dashboard = () => {
                 <PortfolioCard />
                 <MarketPulse />
             </div>
+
+            <Link to="/finder" className="card group flex items-center justify-between gap-4 p-5 transition hover:border-primary/60 lg:px-6">
+                <span className="flex items-center gap-4"><span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Compass className="h-5 w-5" /></span><span><span className="block font-display text-lg font-semibold">Find what fits you</span><span className="text-sm text-muted">Three questions, then funds, ETFs, shares and IPOs matched to your answers, with how often it worked before</span></span></span>
+                <ArrowRight className="h-5 w-5 flex-shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
+            </Link>
 
             <nav aria-label="Fund collections" className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-6 lg:px-0">
                 {COLLECTIONS.map(({ label, query, icon: Icon }) => (
