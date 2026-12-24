@@ -54,7 +54,7 @@ const IpoDetails = () => {
     const { data, error, loading, reload } = useApi(`/ipo/${encodeURIComponent(id)}`);
     const [lots, setLots] = useState(1);
     const ipo = data?.ipo;
-    useTitle(ipo && `${ipo.name} IPO`);
+    useTitle(ipo && `${ipo.name} IPO`, ipo && `${ipo.name} IPO: dates, price band, smallest amount to apply, demand, company results, strengths and risks.`);
 
     if (!ipo) {
         return <div className="space-y-4"><BackButton fallback="/ipo" />{error && !loading ? <LoadError error={error} onRetry={error.status === 404 ? null : reload} /> : <Spinner />}</div>;

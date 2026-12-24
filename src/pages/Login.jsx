@@ -5,6 +5,14 @@ import Field from '../components/Field';
 import { useAuth } from '../contexts/AuthContext';
 import { useTitle } from '../hooks/useTitle';
 
+// Why someone was sent here
+const REASONS = {
+    '/portfolio': 'Your portfolio is private, so sign in to open it.',
+    '/watchlist': 'Your watchlists are private, so sign in to open them.',
+    '/profile': 'Sign in to open your profile.',
+    '/payment': 'Sign in first, so we know which account gets Pro.'
+};
+
 const Login = () => {
     const { user, login } = useAuth();
     const { state } = useLocation();
@@ -30,7 +38,7 @@ const Login = () => {
     };
 
     return (
-        <AuthPage title="Welcome back" subtitle="Sign in to see how your money is doing." error={error} busy={busy} action="Sign in" onSubmit={submit}
+        <AuthPage title="Welcome back" subtitle={REASONS[state?.from?.pathname] || 'Sign in to see how your money is doing.'} error={error} busy={busy} action="Sign in" onSubmit={submit}
             footer={<>New here? <Link to="/signup" state={state} className="link">Create an account</Link></>}>
             <Field label="Email or username" autoComplete="username" value={emailOrUsername} onChange={(e) => setEmailOrUsername(e.target.value)} />
             <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />

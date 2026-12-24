@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Target } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { api } from '../services/api';
 import { formatNumber, formatPrice } from '../utils/format';
 import { testPlan, usualMove } from '../utils/odds';
 import { toast } from '../utils/toast';
+import SignInLink from './SignInLink';
 import { Alert, LoadError, Return, Skeleton, Slider } from './ui';
 
 const MONTH = 21; // Trading days
@@ -19,6 +21,7 @@ const Outcome = ({ label, share, color, hint }) => (
 );
 
 const Tester = ({ symbol, price, candles, onSaved }) => {
+    const { user } = useAuth();
     const [week, month] = useMemo(() => [usualMove(candles, 5), usualMove(candles, MONTH)], [candles]);
     // Starting points only: twice and once what this share ordinarily moves in a month
     const [target, setTarget] = useState(() => clamp(month * 2, 3, 60));
@@ -69,7 +72,8 @@ const Tester = ({ symbol, price, candles, onSaved }) => {
                     </p>
                     {error && <Alert>{error}</Alert>}
                     <div className="flex flex-wrap items-center gap-4">
-                        <button onClick={save} disabled={saving} className="button-main"><Target className="h-4 w-4" /> {saving ? 'Saving...' : 'Watch these prices'}</button>
+                        {user ? <button onClick={save} disabled={saving} className="button-main"><Target className="h-4 w-4" /> {saving ? 'Saving...' : 'Watch these prices'}</button>
+                            : <SignInLink className="button-main"><Target className="h-4 w-4" /> Sign in to watch these</SignInLink>}
                         <p className="max-w-sm text-xs text-muted">FundX checks daily highs and lows and shows it under Finder, My plans. It doesn't place orders or send alerts.</p>
                     </div>
                 </div>

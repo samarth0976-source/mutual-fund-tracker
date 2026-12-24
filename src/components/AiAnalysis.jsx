@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { api } from '../services/api';
+import SignInLink from './SignInLink';
 import { Alert, Modal, Section, Spinner } from './ui';
 
 const AiAnalysis = ({ fund }) => {
+    const { user } = useAuth();
     const status = useApi('/status');
     const [open, setOpen] = useState(false);
     const [analysis, setAnalysis] = useState(null);
@@ -25,7 +28,8 @@ const AiAnalysis = ({ fund }) => {
     if (!status.data?.ai) return null;
     return (
         <Section title="In plain words" subtitle="A summary of this fund, written by AI from the figures on this page">
-            <div className="px-4 pb-5 lg:px-6"><button onClick={analyze} className="button-quiet"><Sparkles className="h-4 w-4" /> Explain this fund</button></div>
+            <div className="px-4 pb-5 lg:px-6">{user ? <button onClick={analyze} className="button-quiet"><Sparkles className="h-4 w-4" /> Explain this fund</button>
+                : <SignInLink className="button-quiet"><Sparkles className="h-4 w-4" /> Sign in to explain this fund</SignInLink>}</div>
 
             {open && (
                 <Modal title="Explained by AI" onClose={() => setOpen(false)} className="sm:max-w-2xl">

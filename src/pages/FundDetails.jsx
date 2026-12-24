@@ -194,12 +194,19 @@ const Holdings = ({ fund }) => {
     );
 };
 
+/** For search engines */
+const describe = ({ name, subCategory, return1y, return3y, return5y, expenseRatio }) => {
+    const returns = [['1 year', return1y], ['3 years', return3y], ['5 years', return5y]].filter(([, value]) => value !== null && value !== undefined);
+    return `${name} (direct growth, ${subCategory}): ${returns.map(([period, value]) => `${formatNumber(value, 1)}% ${period === '1 year' ? 'in 1 year' : `a year over ${period}`}`).join(', ')}${returns.length ? '. ' : ''}`
+        + `${expenseRatio ? `Costs ${formatNumber(expenseRatio)}% a year. ` : ''}See its NAV, holdings, risk and rolling returns.`;
+};
+
 const FundDetails = () => {
     const { code } = useParams();
     const { data, error, loading, reload } = useApi(`/funds/${encodeURIComponent(code)}`);
     const navs = useApi(`/funds/${encodeURIComponent(code)}/history`);
     const [tab, setTab] = useState('overview');
-    useTitle(data?.fund.name);
+    useTitle(data?.fund.name, data && describe(data.fund));
 
     if (!data) {
         return (

@@ -96,7 +96,7 @@ const StockDetails = () => {
     const security = data?.security;
     const isEtf = security?.type === 'etf';
     const company = useApi(security && !isEtf ? `/market/company?symbol=${encodeURIComponent(security.symbol)}` : null);
-    useTitle(security?.name);
+    useTitle(security && `${security.name} ${isEtf ? 'price' : 'share price'}`, security && `${security.name} (${security.exchange}: ${security.symbol}) live price, chart and returns${isEtf ? ', cost and what it invests in' : ', results, key ratios and shareholding'}. Try a target and stop-loss on its past prices.`);
 
     // From the same prices as the chart, so the two always agree
     const stats = useMemo(() => {

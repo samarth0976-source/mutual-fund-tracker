@@ -1,6 +1,10 @@
 {
     "rewrites": [
         {
+            "source": "/sitemap.xml",
+            "destination": "https://mutual-fund-tracker-t0ax.onrender.com/sitemap.xml"
+        },
+        {
             "source": "/((?!assets/|icons/|api/).*)",
             "destination": "/index.html"
         }

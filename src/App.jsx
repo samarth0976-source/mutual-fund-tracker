@@ -56,29 +56,28 @@ const App = () => (
                         <Route path="/login" element={<Login />} />
                         <Route path="/signup" element={<Signup />} />
 
-                        <Route element={<ProtectedRoute />}>
-                            <Route element={<AppLayout />}>
-                                <Route path="/" element={<Dashboard />} />
-                                <Route path="/market" element={<Market />} />
-                                <Route path="/etf" element={<Etfs />} />
-                                <Route path="/fund/:code" element={<FundDetails />} />
-                                <Route path="/stock/:name" element={<StockDetails />} />
-                                <Route path="/ipo" element={<IPO />} />
-                                <Route path="/ipo/:id" element={<IpoDetails />} />
+                        <Route element={<AppLayout />}>
+                            <Route path="/" element={<Dashboard />} />
+                            <Route path="/market" element={<Market />} />
+                            <Route path="/etf" element={<Etfs />} />
+                            <Route path="/fund/:code" element={<FundDetails />} />
+                            <Route path="/stock/:name" element={<StockDetails />} />
+                            <Route path="/ipo" element={<IPO />} />
+                            <Route path="/ipo/:id" element={<IpoDetails />} />
+                            <Route path="/finder" element={<Finder />} />
+                            <Route path="/stocks" element={<Stocks />} />
+                            <Route path="/compare" element={<Compare />} />
+                            <Route path="/tools" element={<Tools />} />
+                            <Route path="/settings" element={<Settings />} />
+
+                            <Route element={<ProtectedRoute />}>
+                                <Route path="/portfolio" element={<Portfolio />} />
                                 <Route path="/watchlist" element={<Watchlist />} />
                                 <Route path="/profile" element={<Profile />} />
-                                <Route path="/settings" element={<Settings />} />
                                 <Route path="/payment" element={<PaymentPage />} />
                                 <Route path="/payment/status" element={<PaymentStatus />} />
-                                <Route path="/portfolio" element={<Portfolio />} />
-                                <Route path="/finder" element={<Finder />} />
-                                <Route path="/stocks" element={<Stocks />} />
-                                <Route path="/compare" element={<Compare />} />
-                                <Route path="/tools" element={<Tools />} />
                             </Route>
-                        </Route>
 
-                        <Route element={<AppLayout />}>
                             <Route path="/contact" element={<Contact />} />
                             <Route path="/terms" element={<Terms />} />
                             <Route path="/refunds" element={<Refunds />} />

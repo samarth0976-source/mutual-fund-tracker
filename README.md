@@ -11,6 +11,7 @@ Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in th
 - **Stocks and ETFs:** market map, ready-made screens, key ratios, results, shareholding and similar companies.
 - **IPOs:** dates, price band, smallest amount, results, strengths and risks.
 - **Tools:** SIP, lump sum, goal and withdrawal calculators, and a time machine that uses real past prices.
+- Market pages, the finder and the tools are open to visitors. An account is needed for a portfolio, watchlists and price plans.
 - Search everything with Ctrl K. Light, dark and phone layouts. Can be installed as an app.
 
 ## Run it
@@ -50,7 +51,8 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
   `CASHFREE_APP_ID`, `CASHFREE_SECRET` and, for AI analysis, `GEMINI_API_KEY`. The `Dockerfile` also works.
 - **Website (Vercel):** build `npm run build`, output `dist`. Set `VITE_BACKEND_URL` to the backend's address.
 
-`GET /api/status` on the backend shows which parts are set up.
+`GET /api/status` on the backend shows which parts are set up. `/sitemap.xml` lists every public page for search engines.
+`vercel.json` passes it on to the backend, so change the address there and in `public/robots.txt` if yours is different.
 
 ## How it is organised
 

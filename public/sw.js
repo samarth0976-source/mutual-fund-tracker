@@ -1,5 +1,5 @@
 // Lets the installed app open offline. Market data always comes from the network.
-const CACHE = 'fundx-v3';
+const CACHE = 'fundx-v4';
 
 self.addEventListener('install', (event) => {
     event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(['/', '/icons/icon-192.png'])));
@@ -28,6 +28,8 @@ self.addEventListener('fetch', (event) => {
     const { request } = event;
     const url = new URL(request.url);
     if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api')) return;
+    // Opened directly, but not a page of the app
+    if (['/sitemap.xml', '/robots.txt'].includes(url.pathname)) return;
 
     if (request.mode === 'navigate') {
         // Every page is the same file, so one stored copy is enough

@@ -53,7 +53,7 @@ const Undated = ({ ipos }) => (ipos.length > 0 && (
 const IPO = () => {
     const { data, error, loading, reload } = useApi('/ipo');
     const [selected, setSelected] = useState(null);
-    useTitle('IPOs');
+    useTitle('IPOs', 'Open, upcoming and recent IPOs in India: dates, price band, demand and how they listed.');
 
     // Start with whatever has something to show
     const tab = selected || (data && !data.ongoing.length ? 'upcoming' : 'ongoing');

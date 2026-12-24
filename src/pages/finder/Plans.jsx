@@ -4,7 +4,9 @@ import { Link } from 'react-router-dom';
 import { RangeBar } from '../../components/charts/Bars';
 import PlanTester from '../../components/PlanTester';
 import SecurityPicker from '../../components/SecurityPicker';
+import SignInLink from '../../components/SignInLink';
 import { Alert, Badge, EmptyState, LoadError, Return, Section, Skeleton } from '../../components/ui';
+import { useAuth } from '../../contexts/AuthContext';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../services/api';
 import { formatDate, formatPrice } from '../../utils/format';
@@ -28,7 +30,8 @@ const Plan = ({ plan, onRemove }) => {
 };
 
 const Plans = () => {
-    const { data, error, loading, reload } = useApi('/plans', { refreshMs: 5 * 60 * 1000 });
+    const { user } = useAuth();
+    const { data, error, loading, reload } = useApi(user ? '/plans' : null, { refreshMs: 5 * 60 * 1000 });
     const [picked, setPicked] = useState(null);
     const [failure, setFailure] = useState(null);
 
@@ -49,7 +52,8 @@ const Plans = () => {
                 <div className="px-4 pb-6 pt-1 lg:px-6">{picked ? <PlanTester key={picked.itemId} symbol={picked.itemId} onSaved={reload} /> : <div className="max-w-lg"><SecurityPicker types={['stock', 'etf']} label="Find a share or ETF" placeholder="Share or ETF" onPick={setPicked} /></div>}</div>
             </Section>
             {failure && <Alert>{failure}</Alert>}
-            {!data ? (error && !loading ? <section className="card"><LoadError error={error} onRetry={reload} /></section> : <Skeleton className="h-40" />)
+            {!user ? <section className="card"><EmptyState icon={Target} title="Keep an eye on your prices" action={<SignInLink className="button-main">Sign in</SignInLink>}>Try any target and stop-loss above. Sign in to save them and see when they are reached.</EmptyState></section>
+                : !data ? (error && !loading ? <section className="card"><LoadError error={error} onRetry={reload} /></section> : <Skeleton className="h-40" />)
                 : data.plans.length ? <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{data.plans.map(plan => <Plan key={plan.id} plan={plan} onRemove={() => remove(plan)} />)}</ul>
                     : <section className="card"><EmptyState icon={Target} title="No plans yet">Choose a share above, set your own target and stop-loss, and watch them here.</EmptyState></section>}
         </div>

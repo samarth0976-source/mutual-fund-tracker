@@ -24,7 +24,7 @@ const Etfs = () => {
     const [sortKey, setSortKey] = useState('valueTraded');
     const [page, setPage] = useState(1);
 
-    useTitle('ETFs');
+    useTitle('ETFs', 'Gold, silver, index and other ETFs in India, with live prices, returns and yearly cost.');
 
     const change = (setter) => (value) => {
         setter(value);

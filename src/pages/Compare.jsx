@@ -49,10 +49,10 @@ const bestIn = (funds, read, direction) => {
 
 const Overlap = ({ codes, slots }) => {
     const { user } = useAuth();
-    const { data, error, loading, reload } = useApi(user.isPro ? `/funds/overlap?codes=${codes.join(',')}` : null);
+    const { data, error, loading, reload } = useApi(user?.isPro ? `/funds/overlap?codes=${codes.join(',')}` : null);
     const [selected, setSelected] = useState(0);
 
-    if (!user.isPro) {
+    if (!user?.isPro) {
         return (
             <Section title="Do they own the same companies?">
                 <div className="flex flex-wrap items-center justify-between gap-4 px-4 pb-5 lg:px-6">
@@ -96,7 +96,7 @@ const Compare = () => {
     const [params, setParams] = useSearchParams();
     const [adding, setAdding] = useState(false);
     const [selected, setSelected] = useState('3Y');
-    useTitle('Compare funds');
+    useTitle('Compare funds', 'Put up to four mutual funds side by side: growth, risk, cost and holdings.');
 
     // An empty place stays empty when a fund is removed, so the others keep their colours
     const places = (params.get('funds') || '').split(',').map(code => (/^\d{1,10}$/.test(code) ? code : null)).slice(0, MAX_FUNDS);

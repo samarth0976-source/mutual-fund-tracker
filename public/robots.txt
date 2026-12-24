@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /portfolio
+Disallow: /watchlist
+Disallow: /profile
+Disallow: /payment
+Disallow: /settings
+
+Sitemap: https://mutual-fund-tracker-one.vercel.app/sitemap.xml

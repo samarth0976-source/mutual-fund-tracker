@@ -134,7 +134,7 @@ const Tools = () => {
     const [params, setParams] = useSearchParams();
     const tab = TABS.some(t => t.value === params.get('tool')) ? params.get('tool') : 'sip';
     const [values, setValues] = useState(DEFAULTS);
-    useTitle('Tools');
+    useTitle('Tools', 'SIP, lump sum, goal and withdrawal calculators, and a time machine that uses real past prices.');
 
     const set = (name) => ({ value: values[tab][name], onChange: (value) => setValues({ ...values, [tab]: { ...values[tab], [name]: value } }) });
     const props = { values: values[tab], set };

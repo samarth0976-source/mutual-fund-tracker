@@ -55,6 +55,7 @@ const AuthPage = ({ title, subtitle, error, busy, action, onSubmit, footer, chil
                     </button>
                 </form>
                 <p className="mt-6 text-sm text-muted">{footer}</p>
+                <p className="mt-2 text-sm text-muted">Just looking? <Link to="/" className="link">Explore without an account</Link></p>
             </main>
             <nav aria-label="Legal" className="flex flex-wrap gap-5 text-xs text-muted">
                 {LEGAL.map(([label, path]) => <Link key={path} to={path} className="hover:text-text">{label}</Link>)}
