@@ -125,6 +125,8 @@ app.set('trust proxy', Number(env.TRUST_PROXY ?? 1));
 app.disable('x-powered-by');
 app.use(compression());
 app.use(cors());
+// A statement can hold years of transactions
+app.use('/api/portfolio/import', express.json({ limit: '3mb' }));
 app.use(express.json({ limit: '50kb' }));
 
 app.get('/health', (req, res) => res.send('OK'));

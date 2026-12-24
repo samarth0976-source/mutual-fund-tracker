@@ -1,8 +1,10 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import { buildPortfolio, buildXray, pointFrom, summarize, toSeconds, toTrades } from '../lib/portfolio.js';
+import { mapLimit } from '../lib/http.js';
+import { buildPortfolio, buildXray, mergeStatement, pointFrom, summarize, toSeconds, toTrades } from '../lib/portfolio.js';
 
-const MAX_ENTRIES = 1000;
+const MAX_ENTRIES = 10000;
+const MAX_SCHEMES = 300;
 const MAX_NUMBER = 1e10;
 const KINDS = ['buy', 'sell', 'sip'];
 const TYPES = ['mf', 'stock', 'etf'];
@@ -58,7 +60,7 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
     const loadPositions = async (entries) => {
         const groups = Map.groupBy(entries, entry => `${entry.type}:${entry.itemId}`);
         const unavailable = [];
-        const positions = await Promise.all([...groups.values()].map(async (group) => {
+        const positions = await mapLimit([...groups.values()], 8, async (group) => {
             const { type, itemId, name } = group[0];
             const item = await loadItem(type, itemId).catch(error => {
                 console.warn(`Portfolio item ${type} ${itemId} unavailable:`, error.message);
@@ -69,14 +71,15 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
                 return null;
             }
             return { ...item, type, itemId, entries: group };
-        }));
+        });
         return { positions: positions.filter(Boolean), unavailable };
     };
 
     const findEntries = (req, filter = {}) => PortfolioEntry.find({ userId: String(req.user.id), ...filter }).sort({ date: -1, createdAt: -1 }).lean();
 
     const load = async (req) => {
-        const entries = await findEntries(req);
+        // Leave out the notes on units that statements started with, where nothing is missing
+        const entries = (await findEntries(req)).filter(entry => !entry.opening || entry.units);
         const [{ positions, unavailable }, benchmark] = await Promise.all([
             loadPositions(entries),
             entries.length ? market.getBenchmark().then(b => b.value, () => []) : []
@@ -90,8 +93,8 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
             ...portfolio,
             // Left out of the totals because their prices couldn't be loaded
             unavailable,
-            entries: entries.map(({ _id, type, itemId, name, kind, date, endDate, units, price, amount }) =>
-                ({ id: String(_id), type, itemId, name, kind, date, endDate, units, price, amount }))
+            entries: entries.map(({ _id, type, itemId, name, kind, date, endDate, units, price, amount, source, opening }) =>
+                ({ id: String(_id), type, itemId, name, kind, date, endDate, units, price, amount, imported: Boolean(source), opening: Boolean(opening) }))
         });
     });
 
@@ -160,7 +163,7 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
         const entry = mongoose.isValidObjectId(req.params.id) && await PortfolioEntry.findOne(filter).lean();
         if (!entry) return res.status(404).json({ error: 'Entry not found' });
 
-        if (entry.kind !== 'sell') {
+        if (entry.kind !== 'sell' && entry.kind !== 'payout') {
             const others = await findEntries(req, { type: entry.type, itemId: entry.itemId, _id: { $ne: entry._id } });
             if (others.some(other => other.kind === 'sell')) {
                 const item = await loadItem(entry.type, entry.itemId);
@@ -171,6 +174,82 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
         }
         await PortfolioEntry.deleteOne(filter);
         res.json({ success: true });
+    });
+
+    // ===== Statement import =====
+    // The browser reads the statement and sends only funds, dates, units and prices
+
+    router.post('/import/match', async (req, res) => {
+        const isins = Array.isArray(req.body?.isins) ? req.body.isins.filter(isin => /^INF[0-9A-Z]{9}$/.test(isin)).slice(0, MAX_SCHEMES) : [];
+        res.json({ funds: await funds.findByIsin(isins) });
+    });
+
+    /** Checks one fund of a statement. Prices the statement doesn't have come from that day's NAV. */
+    const readScheme = async (scheme, { from, to }) => {
+        const { code, source, opening, entries } = scheme || {};
+        if (!/^\d{1,10}$/.test(code) || !/^[0-9a-f]{32}$/.test(source) || !Array.isArray(entries) || !(opening >= 0 && opening < MAX_NUMBER)) throw new InvalidEntry('The statement could not be read');
+        const navs = await funds.getNavs(code);
+        if (!navs) throw new InvalidEntry('One of the funds could not be found');
+        const name = (await funds.getCatalog()).value.find(fund => fund.code === code)?.name || navs.meta.scheme_name;
+
+        const base = { type: 'mf', itemId: code, name, source };
+        const priceOn = (date) => (pointFrom(navs.history, toSeconds(date)) ?? navs.history.at(-1)).value;
+        return {
+            base, opening,
+            openingPrice: priceOn(from),
+            entries: entries.map(({ kind, date, units, price, amount }) => {
+                if (!isDate(date) || date < from || date > to || date > today()) throw new InvalidEntry('The statement has a date that is not valid');
+                if (kind === 'payout' && isPositive(amount)) return { kind, date, amount };
+                if (!['buy', 'sell'].includes(kind) || !isPositive(units) || !(price === null || price === 0 || isPositive(price))) {
+                    throw new InvalidEntry('The statement has a row that is not valid');
+                }
+                return { kind, date, units, price: price ?? priceOn(date) };
+            })
+        };
+    };
+
+    const importing = new Set();
+
+    router.post('/import', async (req, res) => {
+        const userId = String(req.user.id);
+        const { from, to, schemes, replaceManual } = req.body || {};
+        if (importing.has(userId)) return res.status(409).json({ error: 'Another import is still running' });
+        importing.add(userId);
+        try {
+            if (!isDate(from) || !isDate(to) || from > to || !Array.isArray(schemes) || !schemes.length || schemes.length > MAX_SCHEMES
+                || schemes.reduce((sum, scheme) => sum + (scheme?.entries?.length || 0), 0) > MAX_ENTRIES) {
+                throw new InvalidEntry('The statement could not be read');
+            }
+            const read = await mapLimit(schemes, 8, scheme => readScheme(scheme, { from, to }));
+            const [sources, codes] = [new Set(read.map(scheme => scheme.base.source)), new Set(read.map(scheme => scheme.base.itemId))];
+            if (sources.size !== read.length) throw new InvalidEntry('The statement lists a fund twice');
+
+            const existing = await findEntries(req);
+            const add = read.flatMap(({ base, ...scheme }) => {
+                const saved = existing.filter(entry => entry.source === base.source);
+                return mergeStatement(scheme, saved, { from, to })
+                    .map(({ kind, date, units, price, amount, opening, balance }) => ({ ...base, userId, kind, date, units, price, amount, opening, balance }));
+            });
+            const remove = existing.filter(entry => sources.has(entry.source)
+                || (replaceManual && !entry.source && entry.type === 'mf' && codes.has(entry.itemId)));
+            if (existing.length + add.length - remove.length > MAX_ENTRIES) throw new InvalidEntry(`You can save up to ${MAX_ENTRIES} entries`);
+
+            // Add before removing, so a failure in between can't lose anything
+            await PortfolioEntry.insertMany(add);
+            await PortfolioEntry.deleteMany({ userId, _id: { $in: remove.map(entry => entry._id) } });
+            res.status(201).json({ saved: add.length });
+        } catch (error) {
+            if (!(error instanceof InvalidEntry)) throw error;
+            res.status(400).json({ error: error.message });
+        } finally {
+            importing.delete(userId);
+        }
+    });
+
+    // Undoes every import, keeping what was typed in
+    router.delete('/import', async (req, res) => {
+        const { deletedCount } = await PortfolioEntry.deleteMany({ userId: String(req.user.id), source: { $ne: null } });
+        res.json({ deleted: deletedCount });
     });
 
     // Ends a SIP today, keeping its past payments

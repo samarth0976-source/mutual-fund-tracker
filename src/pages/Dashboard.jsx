@@ -40,7 +40,7 @@ const PortfolioCard = () => {
                 <PieChart className="h-7 w-7 opacity-80" />
                 <div>
                     <h2 className="font-display text-2xl font-semibold leading-tight lg:text-3xl">See what your money really earned</h2>
-                    <p className="mt-2 max-w-md text-sm opacity-75">Add your SIPs, funds and shares once. FundX follows their value, your yearly return, and how you did against the NIFTY 50.</p>
+                    <p className="mt-2 max-w-md text-sm opacity-75">Import one statement, or add your funds and shares yourself. FundX follows their value, your yearly return, and how you did against the NIFTY 50.</p>
                     <Link to="/portfolio" className="button mt-5 bg-on-ink text-ink hover:opacity-90">Build my portfolio <ArrowRight className="h-4 w-4" /></Link>
                 </div>
             </section>
