@@ -1,4 +1,4 @@
-const MONTHS = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12, '3Y': 36, '5Y': 60 };
+const MONTHS = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12, '3Y': 36, '5Y': 60, '10Y': 120 };
 
 /** Seconds timestamp for the start of a period that ends at `end`. */
 const startOf = (period, end) => {

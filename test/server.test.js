@@ -179,16 +179,16 @@ for (const { name, mongoUri } of storages) {
 
         test('fund search is refused without an active Pro subscription', async () => {
             const user = await signUp();
-            assert.equal((await call('GET', '/api/funds/search?q=hdfc')).status, 401);
-            assert.equal((await call('GET', '/api/funds/search?q=hdfc', { token: user.token })).status, 403);
+            assert.equal((await call('GET', '/api/funds/overlap?codes=1')).status, 401);
+            assert.equal((await call('GET', '/api/funds/overlap?codes=1', { token: user.token })).status, 403);
 
             // Claiming Pro inside the token makes no difference
             const claimsPro = jwt.sign({ id: user.id, isPro: true }, JWT_SECRET);
-            assert.equal((await call('GET', '/api/funds/search?q=hdfc', { token: claimsPro })).status, 403);
+            assert.equal((await call('GET', '/api/funds/overlap?codes=1', { token: claimsPro })).status, 403);
 
             // A too-short query is answered without contacting the fund list
             await verify(user, await createOrder(user));
-            assert.equal((await call('GET', '/api/funds/search?q=h', { token: user.token })).status, 200);
+            assert.equal((await call('GET', '/api/funds/overlap?codes=1', { token: user.token })).status, 400);
         });
 
         test('deleting an account removes it and its watchlists', async () => {
@@ -229,7 +229,7 @@ for (const { name, mongoUri } of storages) {
             assert.equal((await getUser(user)).isGracePeriod, true);
             await setExpiry(-2 * DAY_MS);
             assert.equal((await getUser(user)).isPro, false);
-            assert.equal((await call('GET', '/api/funds/search?q=h', { token: user.token })).status, 403);
+            assert.equal((await call('GET', '/api/funds/overlap?codes=1', { token: user.token })).status, 403);
         });
 
         test('simultaneous signups with the same name create one account', async () => {
@@ -319,6 +319,34 @@ for (const { name, mongoUri } of storages) {
                 assert.equal(saved.items.length, 1);
                 assert.equal((await mine('DELETE', `/${_id}/items/${saved.items[0]._id}`)).data.watchlist.items.length, 0);
                 assert.equal((await mine('DELETE', `/${_id}`)).status, 200);
+            });
+
+            test('portfolio: only valid entries are saved, and nobody else can change them', async () => {
+                const [user, other] = [await signUp(), await signUp()];
+                const add = (body) => call('POST', '/api/portfolio/entries', { token: user.token, body });
+                const valid = { type: 'mf', itemId: '120828', kind: 'buy', date: '2024-06-03', amount: 1000 };
+
+                assert.equal((await call('GET', '/api/portfolio')).status, 401);
+                const empty = await call('GET', '/api/portfolio', { token: user.token });
+                assert.deepEqual([empty.status, empty.data.entries, empty.data.holdings, empty.data.history], [200, [], [], []]);
+                for (const change of [
+                    { type: 'gold' }, { itemId: { $ne: 1 } }, { itemId: '' }, { kind: 'gift' }, { date: '2999-01-01' },
+                    { date: '2024-02-31' }, { date: 'today' }, { type: 'stock', kind: 'sip' }, { endDate: '2024-07-01' }
+                ]) assert.equal((await add({ ...valid, ...change })).status, 400, JSON.stringify(change));
+
+                const db = await mongoose.createConnection(mongoUri).asPromise();
+                const PortfolioEntry = db.collection('portfolioentries');
+                const { insertedId } = await PortfolioEntry.insertOne({ ...valid, userId: String(user.id), name: 'A fund', kind: 'sip', endDate: null });
+                for (const [method, url] of [['DELETE', `/${insertedId}`], ['POST', `/${insertedId}/stop`], ['DELETE', '/not-an-id'], ['POST', '/not-an-id/stop']]) {
+                    assert.equal((await call(method, `/api/portfolio/entries${url}`, { token: other.token })).status, 404);
+                }
+                assert.equal((await call('POST', `/api/portfolio/entries/${insertedId}/stop`, { token: user.token })).status, 200);
+                assert.match((await PortfolioEntry.findOne({ _id: insertedId })).endDate, /^\d{4}-\d{2}-\d{2}$/);
+
+                assert.equal((await call('GET', '/api/portfolio/xray', { token: user.token })).status, 403);
+                assert.equal((await call('DELETE', '/api/auth/account', { token: user.token })).status, 200);
+                assert.equal(await PortfolioEntry.countDocuments({ userId: String(user.id) }), 0);
+                await db.close();
             });
 
             test('contact messages are saved', async () => {

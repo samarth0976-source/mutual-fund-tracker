@@ -26,11 +26,11 @@ const NameDialog = ({ title, action, initial = '', onSave, onClose }) => {
                 <input
                     autoFocus type="text" value={name} maxLength={60} aria-label="Watchlist name" placeholder="For example: Long term"
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full px-4 py-3 bg-background border border-border rounded-xl text-text placeholder:text-muted focus:outline-none focus:border-primary"
+                    className="field"
                 />
                 <div className="flex gap-3">
-                    <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 rounded-xl border border-border text-muted hover:text-text">Cancel</button>
-                    <button type="submit" disabled={saving || !name.trim()} className="flex-1 px-4 py-2.5 rounded-xl bg-primary text-white font-medium disabled:opacity-50">
+                    <button type="button" onClick={onClose} className="button-quiet flex-1">Cancel</button>
+                    <button type="submit" disabled={saving || !name.trim()} className="button-main flex-1">
                         {saving ? 'Saving...' : action}
                     </button>
                 </div>

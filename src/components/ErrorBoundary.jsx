@@ -18,7 +18,7 @@ class ErrorBoundary extends Component {
             <div className="min-h-screen bg-background text-text flex flex-col items-center justify-center gap-4 p-6 text-center">
                 <h1 className="text-xl font-bold">Something went wrong</h1>
                 <p className="text-sm text-muted">The page may have been updated. Reloading usually fixes this.</p>
-                <button onClick={() => window.location.reload()} className="px-5 py-2.5 rounded-xl bg-primary text-white font-medium">
+                <button onClick={() => window.location.reload()} className="button-main">
                     Reload
                 </button>
             </div>

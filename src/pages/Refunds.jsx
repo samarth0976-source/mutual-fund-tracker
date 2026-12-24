@@ -5,7 +5,7 @@ const Refunds = () => {
     return (
         <div className="space-y-8">
             <div>
-                <h1 className="text-3xl font-bold text-text mb-2">Refund & Cancellation Policy</h1>
+                <h1 className="mb-2 font-display text-3xl font-semibold tracking-tight text-text lg:text-4xl">Refund & Cancellation Policy</h1>
                 <p className="text-muted">Last updated: December 2024</p>
             </div>
 
@@ -32,7 +32,7 @@ const Refunds = () => {
 
                     <section className="mb-8">
                         <h2 className="text-2xl font-bold text-text mb-4 flex items-center gap-3">
-                            <RefreshCw className="w-6 h-6 text-secondary" />
+                            <RefreshCw className="w-6 h-6 text-primary" />
                             Refund Policy
                         </h2>
                         <div className="space-y-4 text-muted leading-relaxed">
@@ -41,7 +41,7 @@ const Refunds = () => {
                             </p>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 my-6">
-                                <div className="p-4 bg-green-500/10 border border-green-500/20 rounded-xl">
+                                <div className="p-4 border border-success/30 bg-success/10 rounded-xl">
                                     <div className="flex items-center gap-2 mb-2">
                                         <CheckCircle className="w-5 h-5 text-success" />
                                         <h3 className="font-bold text-text">Full Refund</h3>
@@ -51,7 +51,7 @@ const Refunds = () => {
                                     </p>
                                 </div>
 
-                                <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl">
+                                <div className="p-4 border border-warning/30 bg-warning/10 rounded-xl">
                                     <div className="flex items-center gap-2 mb-2">
                                         <Clock className="w-5 h-5 text-warning" />
                                         <h3 className="font-bold text-text">Partial Refund</h3>

@@ -6,15 +6,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <!-- App Meta Tags -->
-  <title>FundX - Mutual Fund & ETF Tracker</title>
+  <title>FundX: funds, stocks and your portfolio</title>
   <meta name="description"
-    content="Track mutual funds, ETFs, and IPOs with AI-powered insights. See real returns, ratings, holdings and live market data." />
+    content="Track your mutual funds, stocks, ETFs and IPOs in one place. Compare funds, see what they hold, and check what your money really earned." />
   <meta name="keywords" content="mutual funds, ETF, IPO, investment, finance, stock market, watchlist, India" />
   <meta name="author" content="FundX" />
 
   <!-- Theme Colors -->
-  <meta name="theme-color" content="#0a0a0f" />
-  <meta name="msapplication-navbutton-color" content="#0a0a0f" />
+  <meta name="theme-color" content="#0b1211" />
+  <meta name="msapplication-navbutton-color" content="#0b1211" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
   <!-- PWA Meta Tags -->
@@ -32,22 +32,29 @@
 
   <!-- Open Graph / Social Media -->
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="FundX - Mutual Fund & ETF Tracker" />
-  <meta property="og:description" content="Track mutual funds, ETFs, and IPOs with AI-powered insights." />
+  <meta property="og:title" content="FundX: funds, stocks and your portfolio" />
+  <meta property="og:description" content="Track your mutual funds, stocks, ETFs and IPOs in one place." />
   <meta property="og:image" content="https://mutual-fund-tracker-one.vercel.app/icons/icon-512.png" />
   <meta property="og:url" content="https://mutual-fund-tracker-one.vercel.app/" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="FundX - Mutual Fund & ETF Tracker" />
-  <meta name="twitter:description" content="Track mutual funds, ETFs, and IPOs with AI-powered insights." />
+  <meta name="twitter:title" content="FundX: funds, stocks and your portfolio" />
+  <meta name="twitter:description" content="Track your mutual funds, stocks, ETFs and IPOs in one place." />
   <meta name="twitter:image" content="https://mutual-fund-tracker-one.vercel.app/icons/icon-512.png" />
-
+  <!-- Applied before the first paint, so the page doesn't flash in the wrong theme -->
+  <script>
+    (function () {
+      var saved = localStorage.getItem('theme');
+      var dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.add(dark ? 'dark' : 'light');
+    })();
+  </script>
 </head>
 
 <body>
   <noscript>
-    <div style="padding: 20px; text-align: center; background: #0a0a0a; color: white; min-height: 100vh;">
+    <div style="padding: 20px; text-align: center; background: #0b1211; color: white; min-height: 100vh;">
       <h1>FundX</h1>
       <p>Please enable JavaScript to use FundX.</p>
     </div>

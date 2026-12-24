@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { GitCompareArrows, X } from 'lucide-react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import Pagination from '../components/Pagination';
 import SortHeader from '../components/SortHeader';
-import { Initial, LoadError, Return, RiskBadge, Skeleton, Stars } from '../components/ui';
+import { Avatar, Chip, LoadError, PageTitle, Return, RiskMeter, SearchInput, Select, Skeleton, Stars } from '../components/ui';
 import { useApi } from '../hooks/useApi';
-import { formatCrore, formatUpdated } from '../utils/format';
+import { useTitle } from '../hooks/useTitle';
+import { formatCrore, formatNumber, formatUpdated } from '../utils/format';
 import { matchesWords, sortBy } from '../utils/sort';
 
 const PAGE_SIZE = 50;
@@ -37,18 +38,31 @@ const inCategory = (fund, filter) => {
     return fund.category === category && (!rest.length || fund.subCategory === rest.join('/'));
 };
 
-const Select = ({ label, value, onChange, children }) => (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
-        className={`px-3 py-2 rounded-lg text-sm border bg-surface focus:outline-none focus:border-primary max-w-full ${value ? 'border-primary text-text' : 'border-border text-muted'}`}>
-        <option value="">{label}</option>
-        {children}
-    </select>
+const MAX_COMPARED = 4;
+
+const CompareTray = ({ funds, onRemove, onClear }) => (
+    <div className="pop-in fixed inset-x-3 bottom-[5.5rem] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-3xl border border-border bg-surface p-3 shadow-float lg:bottom-6" role="region" aria-label="Funds to compare">
+        <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+            {funds.map(fund => (
+                <span key={fund.code} className="flex max-w-[11rem] items-center gap-1 rounded-full bg-fill py-1 pl-3 pr-1 text-xs text-text">
+                    <span className="truncate">{fund.name}</span>
+                    <button onClick={() => onRemove(fund)} aria-label={`Don't compare ${fund.name}`} className="rounded-full p-1 text-muted hover:text-text"><X className="h-3 w-3" /></button>
+                </span>
+            ))}
+        </div>
+        <button onClick={onClear} className="px-2 text-sm text-muted hover:text-text">Clear</button>
+        {funds.length > 1
+            ? <Link to={`/compare?funds=${funds.map(fund => fund.code).join(',')}`} className="button-main"><GitCompareArrows className="h-4 w-4" /> Compare {funds.length}</Link>
+            : <span className="px-2 text-sm text-muted">Pick one more</span>}
+    </div>
 );
 
 const Market = () => {
     const [params, setParams] = useSearchParams();
     const navigate = useNavigate();
     const { data, error, loading, reload } = useApi('/funds');
+    const [compared, setCompared] = useState([]);
+    useTitle('Mutual funds');
     // What is being typed. The address updates slightly later, which would otherwise drop characters.
     const [draft, setDraft] = useState(null);
 
@@ -105,22 +119,18 @@ const Market = () => {
         window.scrollTo(0, 0);
     };
 
-    return (
-        <div className="space-y-4 lg:space-y-6">
-            <div>
-                <h1 className="text-xl lg:text-2xl font-bold text-text mb-1">Mutual Funds</h1>
-                <p className="text-muted text-sm">
-                    {data ? `${data.funds.length.toLocaleString('en-IN')} direct growth plans • Updated ${formatUpdated(data.updatedAt)}` : 'Loading funds...'}
-                </p>
-            </div>
+    const toggleCompared = (fund) => setCompared(current => (current.some(f => f.code === fund.code)
+        ? current.filter(f => f.code !== fund.code) : [...current, fund].slice(-MAX_COMPARED)));
+    const isCompared = (fund) => compared.some(f => f.code === fund.code);
 
-            <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted" />
-                <input type="text" aria-label="Search mutual funds" placeholder="Search by fund or fund house..." value={draft ?? query}
-                    onChange={(e) => { setDraft(e.target.value); update({ q: e.target.value }, { replace: true }); }}
-                    onBlur={() => setDraft(null)}
-                    className="w-full pl-10 pr-4 py-3 bg-surface border border-border rounded-xl text-text placeholder:text-muted focus:outline-none focus:border-primary" />
-            </div>
+    return (
+        <div className="space-y-5">
+            <PageTitle title="Mutual funds">
+                {data ? `${formatNumber(data.funds.length, 0)} direct growth plans • Updated ${formatUpdated(data.updatedAt)}` : 'Loading funds...'}
+            </PageTitle>
+
+            <SearchInput label="Search mutual funds" placeholder="Search by fund or fund house" value={draft ?? query}
+                onChange={(e) => { setDraft(e.target.value); update({ q: e.target.value }, { replace: true }); }} onBlur={() => setDraft(null)} />
 
             <div className="flex flex-wrap items-center gap-2">
                 <Select label="Category" value={cat} onChange={(value) => update({ cat: value })}>
@@ -143,20 +153,14 @@ const Market = () => {
                 </Select>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-                {QUICK_FILTERS.map(({ label, param, value }) => {
-                    const active = get(param) === value;
-                    return (
-                        <button key={label} aria-pressed={active} onClick={() => update({ [param]: active ? '' : value })}
-                            className={`px-3 py-1.5 rounded-full text-xs lg:text-sm border transition-colors ${active ? 'bg-primary border-primary text-white' : 'border-border text-muted hover:text-text hover:border-primary/50'}`}>
-                            {label}
-                        </button>
-                    );
-                })}
-                {filtered && <button onClick={() => setParams({})} className="text-sm text-primary hover:underline px-2">Clear all</button>}
+            <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
+                {QUICK_FILTERS.map(({ label, param, value }) => (
+                    <Chip key={label} active={get(param) === value} onClick={() => update({ [param]: get(param) === value ? '' : value })}>{label}</Chip>
+                ))}
+                {filtered && <button onClick={() => setParams({})} className="link whitespace-nowrap px-2 text-sm">Clear all</button>}
             </div>
 
-            <div className="bg-surface border border-border rounded-xl overflow-hidden">
+            <div className="card overflow-hidden">
                 {!data && error && !loading && <LoadError error={error} onRetry={reload} />}
                 {!data && (loading || !error) && (
                     <div className="p-3 space-y-3">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-11" />)}</div>
@@ -171,8 +175,8 @@ const Market = () => {
                         {/* Phones */}
                         <div className="lg:hidden divide-y divide-border">
                             {visible.map(fund => (
-                                <Link key={fund.code} to={`/fund/${fund.code}`} className="p-3 flex items-center gap-3 active:bg-fill">
-                                    <Initial name={fund.name} />
+                                <Link key={fund.code} to={`/fund/${fund.code}`} className="flex items-center gap-3 p-3.5 active:bg-fill">
+                                    <Avatar name={fund.name} />
                                     <span className="flex-1 min-w-0">
                                         <span className="block text-sm font-medium text-text truncate">{fund.name}</span>
                                         <span className="flex items-center gap-2 text-xs text-muted">{fund.subCategory} <Stars rating={fund.rating} /></span>
@@ -189,9 +193,9 @@ const Market = () => {
                         {funds.length > 0 && (
                             <table className="hidden lg:table w-full text-left">
                                 <thead>
-                                    <tr className="bg-fill text-muted text-xs uppercase tracking-wider">
+                                    <tr className="border-b border-border text-xs text-muted">
+                                        <th className="w-10 py-3 pl-4"><span className="sr-only">Compare</span></th>
                                         <th className="px-4 py-3 font-medium">Fund</th>
-                                        <th className="px-4 py-3 font-medium">Type</th>
                                         {COLUMNS.map(column => <SortHeader key={column.field} {...column} sort={sort} onSort={changeSort} />)}
                                         <th className="px-4 py-3 font-medium text-center">Rating</th>
                                         <th className="px-4 py-3 font-medium">Risk</th>
@@ -199,19 +203,22 @@ const Market = () => {
                                 </thead>
                                 <tbody className="divide-y divide-border text-sm">
                                     {visible.map(fund => (
-                                        <tr key={fund.code} onClick={() => navigate(`/fund/${fund.code}`)} className="hover:bg-fill cursor-pointer transition-colors">
+                                        <tr key={fund.code} onClick={() => navigate(`/fund/${fund.code}`)} className="cursor-pointer transition-colors hover:bg-fill">
+                                            <td className="py-3 pl-4" onClick={(e) => e.stopPropagation()}>
+                                                <input type="checkbox" checked={isCompared(fund)} onChange={() => toggleCompared(fund)} aria-label={`Compare ${fund.name}`} title="Compare" className="h-4 w-4 cursor-pointer accent-primary" />
+                                            </td>
                                             <td className="px-4 py-3">
                                                 <Link to={`/fund/${fund.code}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-3 text-text font-medium hover:text-primary">
-                                                    <Initial name={fund.name} className="w-8 h-8 text-sm" /> {fund.name}
+                                                    <Avatar name={fund.name} className="h-9 w-9 text-xs" />
+                                                    <span>{fund.name}<span className="block text-xs font-normal text-muted">{fund.category} • {fund.subCategory}</span></span>
                                                 </Link>
                                             </td>
-                                            <td className="px-4 py-3 text-muted">{fund.category} • {fund.subCategory}</td>
                                             <td className="px-4 py-3 text-right"><Return value={fund.return1y} /></td>
                                             <td className="px-4 py-3 text-right"><Return value={fund.return3y} /></td>
                                             <td className="px-4 py-3 text-right"><Return value={fund.return5y} /></td>
                                             <td className="px-4 py-3 text-right text-text tabular-nums whitespace-nowrap">{formatCrore(fund.aum)}</td>
                                             <td className="px-4 py-3 text-center"><Stars rating={fund.rating} /></td>
-                                            <td className="px-4 py-3"><RiskBadge risk={fund.risk} /></td>
+                                            <td className="px-4 py-3"><RiskMeter risk={fund.risk} /></td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -222,6 +229,7 @@ const Market = () => {
                 )}
             </div>
             <p className="text-xs text-muted">3 and 5 year returns are per year. Ratings and risk levels are from Groww. Past returns don't guarantee future results.</p>
+            {compared.length > 0 && <CompareTray funds={compared} onRemove={toggleCompared} onClear={() => setCompared([])} />}
         </div>
     );
 };

@@ -5,15 +5,15 @@ const Terms = () => {
     return (
         <div className="space-y-8">
             <div>
-                <h1 className="text-3xl font-bold text-text mb-2">Terms & Conditions</h1>
+                <h1 className="mb-2 font-display text-3xl font-semibold tracking-tight text-text lg:text-4xl">Terms & Conditions</h1>
                 <p className="text-muted">Last updated: December 2024</p>
             </div>
 
             <div className="bg-surface border border-border rounded-2xl p-8">
                 <div className="prose prose-invert max-w-none">
-                    <div className="flex items-start gap-4 p-4 bg-blue-500/10 border border-blue-500/20 rounded-xl mb-8">
-                        <AlertCircle className="w-6 h-6 text-accent flex-shrink-0 mt-1" />
-                        <p className="text-sm text-accent">
+                    <div className="flex items-start gap-4 p-4 border border-primary/30 bg-primary/10 rounded-xl mb-8">
+                        <AlertCircle className="w-6 h-6 text-primary flex-shrink-0 mt-1" />
+                        <p className="text-sm text-primary">
                             Please read these Terms and Conditions carefully before using our Mutual Fund Tracker service.
                         </p>
                     </div>
@@ -30,7 +30,7 @@ const Terms = () => {
 
                     <section className="mb-8">
                         <h2 className="text-2xl font-bold text-text mb-4 flex items-center gap-3">
-                            <Shield className="w-6 h-6 text-secondary" />
+                            <Shield className="w-6 h-6 text-primary" />
                             2. Use License
                         </h2>
                         <div className="space-y-4 text-muted leading-relaxed">

@@ -1,10 +1,18 @@
 # FundX
 
-Track Indian mutual funds, ETFs, stocks and IPOs: returns, ratings, risk, holdings, price charts and watchlists.
+Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in them.
+
+- **Portfolio:** SIPs, purchases and sales with live value, XIRR and a comparison with the NIFTY 50. SIP payments and share
+  splits are filled in from real prices. Pro adds an X-ray of the companies, costs and overlap inside your funds.
+- **Funds:** filters, charts, risk ratios, rolling and monthly returns, holdings, and up to four funds side by side.
+- **Stocks and ETFs:** market map, ready-made screens, key ratios, results, shareholding and similar companies.
+- **IPOs:** dates, price band, smallest amount, results, strengths and risks.
+- **Tools:** SIP, lump sum, goal and withdrawal calculators, and a time machine that uses real past prices.
+- Search everything with Ctrl K. Light, dark and phone layouts. Can be installed as an app.
 
 ## Run it
 
-Needs Node.js 20.19 or newer.
+Needs Node.js 22 or newer.
 
 ```bash
 npm install
@@ -46,8 +54,8 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
 | Folder | Contents |
 | --- | --- |
 | `server.js` | Starts the backend and connects the parts |
-| `routes/` | Accounts, watchlists, payments and market data endpoints |
-| `lib/` | Data sources, cache, account storage, payments, AI |
+| `routes/` | Accounts, portfolio, watchlists, payments and market data endpoints |
+| `lib/` | Data sources, cache, portfolio calculations, account storage, payments, AI |
 | `models/` | MongoDB collections |
 | `src/` | Website (React) |
 | `test/` | Automated tests |
@@ -60,8 +68,9 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
 | --- | --- |
 | Fund list, returns, ratings, risk, holdings | Groww |
 | Fund NAV history | MFAPI |
-| Indices, ETFs, stock prices | TradingView (up to 15 minutes delayed) |
-| Stock price history | Yahoo Finance, then Groww |
+| Indices, ETFs, stock prices and ratios | TradingView (up to 15 minutes delayed) |
+| Company results, shareholding, business summary | Groww |
+| Stock and NIFTY 50 price history | Yahoo Finance, then Groww |
 | IPOs | Groww |
 | News | Groww |
 

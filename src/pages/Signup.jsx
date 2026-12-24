@@ -1,16 +1,41 @@
 import { useState } from 'react';
-import { Lock, Mail, User } from 'lucide-react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import AuthCard from '../components/AuthCard';
+import AuthPage from '../components/AuthPage';
 import Field from '../components/Field';
 import { useAuth } from '../contexts/AuthContext';
+import { useTitle } from '../hooks/useTitle';
+
+const MIN_LENGTH = 6;
+
+/** 0 to 4, from the length and the kinds of characters */
+const strengthOf = (password) => {
+    if (password.length < MIN_LENGTH) return 0;
+    const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z\d]/].filter(kind => kind.test(password)).length;
+    return Math.min(4, 1 + (password.length >= 10) + (password.length >= 14) + (kinds >= 3));
+};
+
+const STRENGTHS = [`At least ${MIN_LENGTH} characters`, 'Weak', 'Fair', 'Good', 'Strong'];
+const COLORS = ['bg-border', 'bg-danger', 'bg-warning', 'bg-success', 'bg-success'];
+
+const Strength = ({ password }) => {
+    const strength = strengthOf(password);
+    return (
+        <div className="!mt-2 flex items-center gap-3" aria-live="polite">
+            <span className="flex flex-1 gap-1" aria-hidden="true">
+                {[1, 2, 3, 4].map(step => <span key={step} className={`h-1 flex-1 rounded-full transition-colors ${step <= strength ? COLORS[strength] : 'bg-border'}`} />)}
+            </span>
+            <span className="text-xs text-muted">{STRENGTHS[strength]}</span>
+        </div>
+    );
+};
 
 const Signup = () => {
     const { user, signup } = useAuth();
     const { state } = useLocation();
-    const [form, setForm] = useState({ username: '', email: '', password: '', confirmPassword: '' });
+    const [form, setForm] = useState({ username: '', email: '', password: '' });
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
+    useTitle('Create an account');
 
     if (user) return <Navigate to={state?.from ? `${state.from.pathname}${state.from.search || ''}` : '/'} replace />;
 
@@ -18,7 +43,6 @@ const Signup = () => {
 
     const submit = async (event) => {
         event.preventDefault();
-        if (form.password !== form.confirmPassword) return setError('Passwords do not match');
         setError('');
         setBusy(true);
         try {
@@ -30,13 +54,13 @@ const Signup = () => {
     };
 
     return (
-        <AuthCard title="Create Account" subtitle="Join FundX to track investments" error={error} busy={busy} action="Create Account" onSubmit={submit}
-            footer={<>Already have an account? <Link to="/login" state={state} className="text-primary font-medium hover:underline">Sign In</Link></>}>
-            <Field label="Username" icon={User} autoComplete="username" minLength={3} maxLength={30} {...field('username')} />
-            <Field label="Email address" icon={Mail} type="email" autoComplete="email" {...field('email')} />
-            <Field label="Password (at least 6 characters)" icon={Lock} type="password" autoComplete="new-password" minLength={6} {...field('password')} />
-            <Field label="Confirm password" icon={Lock} type="password" autoComplete="new-password" {...field('confirmPassword')} />
-        </AuthCard>
+        <AuthPage title="Start tracking" subtitle="All your investments in one place. Free." error={error} busy={busy} action="Create account" onSubmit={submit}
+            footer={<>Already have an account? <Link to="/login" state={state} className="link">Sign in</Link></>}>
+            <Field label="Username" autoComplete="username" minLength={3} maxLength={30} {...field('username')} />
+            <Field label="Email" type="email" autoComplete="email" {...field('email')} />
+            <Field label="Password" type="password" autoComplete="new-password" minLength={MIN_LENGTH} {...field('password')} />
+            <Strength password={form.password} />
+        </AuthPage>
     );
 };
 

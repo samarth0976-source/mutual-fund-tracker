@@ -41,14 +41,14 @@ const AddToWatchlistButton = ({ type, itemId, name }) => {
     return (
         <div className="relative" ref={ref}>
             <button onClick={() => setOpen(!open)} aria-expanded={open}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface border border-border hover:border-primary/50 transition-colors text-sm font-medium text-text">
+                className="button-quiet bg-surface">
                 <Bookmark className={`w-4 h-4 ${saved ? 'fill-primary text-primary' : 'text-muted'}`} />
                 {saved ? 'Saved' : 'Watchlist'}
                 <ChevronDown className={`w-4 h-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
 
             {open && (
-                <div className="absolute top-full left-0 mt-2 w-64 bg-surface border border-border rounded-xl shadow-2xl z-20 overflow-hidden">
+                <div className="pop-in fixed inset-x-4 bottom-24 z-50 overflow-hidden rounded-2xl border border-border bg-surface shadow-float sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64">
                     <div className="max-h-60 overflow-y-auto">
                         {message && <p className="px-4 py-3 text-sm text-danger" role="alert">{message}</p>}
                         {!data && loading && <p className="px-4 py-3 text-sm text-muted">Loading...</p>}

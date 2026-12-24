@@ -7,7 +7,7 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE } from '../config';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 
-const card = 'bg-surface border border-border rounded-xl lg:rounded-2xl p-5 lg:p-8';
+const card = 'card p-5 lg:p-8';
 
 const ContactForm = ({ user }) => {
     const [form, setForm] = useState({ name: user.username, email: user.email, subject: '', message: '' });
@@ -48,7 +48,7 @@ const ContactForm = ({ user }) => {
             </div>
             <Field label="Subject" maxLength={200} {...field('subject')} />
             <Field label="Message" multiline rows={6} maxLength={5000} {...field('message')} />
-            <button type="submit" disabled={status === 'sending'} className="w-full flex items-center justify-center gap-2 px-6 py-3 bg-primary text-white font-medium rounded-xl hover:opacity-90 disabled:opacity-50">
+            <button type="submit" disabled={status === 'sending'} className="button-main w-full">
                 <Send className="w-5 h-5" /> {status === 'sending' ? 'Sending...' : 'Send message'}
             </button>
         </form>
@@ -67,7 +67,7 @@ const Contact = () => {
     return (
         <div className="space-y-4 lg:space-y-6">
             <div>
-                <h1 className="text-xl lg:text-2xl font-bold text-text mb-1">Contact Us</h1>
+                <h1 className="mb-1.5 font-display text-3xl font-semibold tracking-tight lg:text-4xl">Contact us</h1>
                 <p className="text-muted text-sm">Questions, problems or refunds: send us a message.</p>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">

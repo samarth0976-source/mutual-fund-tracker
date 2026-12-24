@@ -2,14 +2,17 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCache } from '../lib/cache.js';
-import { createFunds } from '../lib/funds.js';
+import { createFunds, findOverlap } from '../lib/funds.js';
 import { http } from '../lib/http.js';
 import { createIpos } from '../lib/ipo.js';
-import { companyKey, createMarket } from '../lib/market.js';
+import { companyKey, createMarket, hasFalseJump } from '../lib/market.js';
 import { parseNews } from '../lib/news.js';
 import { calculateReturns } from '../lib/returns.js';
+import { calendarReturns, compareFrom, maxDrawdown, rollingReturns, summarizeRolling } from '../src/utils/analytics.js';
+import { afterInflation, backtest, monthlyForGoal, projectSip, projectWithdrawals } from '../src/utils/finance.js';
 import { changePercent, coversPeriod, slicePeriod } from '../src/utils/history.js';
 import { sortBy } from '../src/utils/sort.js';
+import { squarify } from '../src/utils/squarify.js';
 
 const DAY = 24 * 60 * 60;
 const seconds = (date) => Date.parse(date) / 1000;
@@ -121,6 +124,7 @@ test('fund details combine real data with returns for listed holdings', async ()
     assert.deepEqual([fund.rating, fund.risk, fund.expenseRatio, fund.return3y], [4, 'Very High', 0.92, null]);
     assert.equal(fund.holdings[0].symbol, 'HFCL');
     assert.equal(fund.holdings[0].return1y, 20);
+    assert.deepEqual(Object.keys(fund.holdings[0]).includes('companyId'), false);
     assert.equal(fund.holdings[1].symbol, undefined);
     assert.deepEqual((await funds.search('small quant')).map(f => f.code), ['120828']);
 });
@@ -203,4 +207,130 @@ test('the cache shares requests, keeps old data when a source fails, and reports
     const old = await cache.get('a', -1, fail);
     assert.deepEqual([old.value, old.fetchedAt], [1, results[0].fetchedAt]);
     await assert.rejects(cache.get('b', 1000, fail), /down/);
+});
+
+const close = (actual, expected, tolerance = 0.01) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not close to ${expected}`);
+
+test('a price history that was not adjusted for a split is replaced', async () => {
+    const chart = (prices) => ({ chart: { result: [{
+        timestamp: prices.map((_, i) => i * DAY), indicators: { quote: [{ close: prices }] },
+        events: { splits: { 1: { date: 2 * DAY, numerator: 4, denominator: 1 } } }
+    }] } });
+    responses.set('https://query1.finance.yahoo.com', chart([1200, 1240, 315, 320]));
+    responses.set('https://groww.in/v1/api/charting_service', { candles: [[0, 0, 0, 0, 300], [DAY, 0, 0, 0, 310], [2 * DAY, 0, 0, 0, 315]] });
+    const { prices, splits } = await createMarket(createCache()).getHistory({ ticker: 'NSE:X', symbol: 'X', exchange: 'NSE' });
+    assert.deepEqual(prices.map(p => p.close), [300, 310, 315]);
+    assert.deepEqual(splits, [{ time: 2 * DAY, ratio: 4 }]);
+    assert.equal(hasFalseJump([{ close: 100 }, { close: 80 }, { close: 96 }]), false);
+});
+
+test('funds with the same name show their plan, and impossible costs are left out', async () => {
+    const plan = (code, name, extra) => ({ ...catalogItem, scheme_code: code, fund_name: 'SBI Retirement Fund', scheme_name: name, ...extra });
+    responses.set('https://groww.in/v1/api/search', { total_results: 3, content: [
+        plan('1', 'SBI Retirement Fund Equity Plan Direct Growth'),
+        plan('2', 'SBI Retirement Fund Debt Plan Direct Plan Growth', { index: true, expense_ratio: '4.24' }),
+        plan('3', 'Other Fund Direct Growth', { fund_name: 'Other Fund', expense_ratio: null })
+    ] });
+    const cache = createCache();
+    const { value } = await createFunds(cache, createMarket(cache)).getCatalog();
+    assert.deepEqual(value.map(f => [f.name, f.expenseRatio]),
+        [['SBI Retirement Fund Equity Plan', 0.92], ['SBI Retirement Fund Debt Plan', null], ['Other Fund', null]]);
+});
+
+test('fund page returns come from official prices, except where a merger cut the history', async () => {
+    const funds = useFunds({ scheme_code: '120828', holdings: [] });
+    const dated = (points) => points.map(({ time, value }) => {
+        const [year, month, day] = new Date(time * 1000).toISOString().slice(0, 10).split('-');
+        return { date: `${day}-${month}-${year}`, nav: String(value) };
+    }).reverse();
+    responses.set('https://api.mfapi.in/mf/120828', { meta: { scheme_name: 'x' }, data: dated(weekdays('2024-01-01', '2026-12-23', years => 100 * 1.13 ** years)) });
+    const fund = await funds.getDetails('120828');
+    close(fund.return1y, 13, 0.2); // The list says 11.8
+    assert.equal(fund.navDate, '2026-12-23');
+
+    const merged = useFunds({ scheme_code: '120828', holdings: [] });
+    responses.set('https://api.mfapi.in/mf/120828', { meta: { scheme_name: 'x' }, data: dated(weekdays('2024-01-01', '2026-12-23', years => 100 * 1.5 ** years)) });
+    assert.equal((await merged.getDetails('120828')).return1y, 11.8);
+});
+
+test('renamed companies are found through their ID, but only if the security number agrees', async () => {
+    const company = (isin) => ({ header: { isin, nseScriptCode: 'ETERNAL' } });
+    const find = async (isin) => {
+        responses.set(SCANNER, scanner(scannerRow('NSE:ETERNAL', 'Eternal Limited', { isin: 'INE1' })));
+        responses.set('https://groww.in/v1/api/stocks_data', company(isin));
+        return createMarket(createCache()).findByCompanyId('zomato-ltd');
+    };
+    assert.equal((await find('INE1')).symbol, 'ETERNAL');
+    assert.equal(await find('INE2'), null);
+});
+
+test('search puts exact symbols first and finds words in any order', async () => {
+    responses.set(SCANNER, scanner(
+        scannerRow('NSE:TCSPOWER', 'Tcs Power Ltd', { market_cap_basic: 9e12 }), scannerRow('NSE:TCS', 'Tata Consultancy Services Ltd', { market_cap_basic: 1e12 })));
+    const { search } = createMarket(createCache());
+    assert.deepEqual((await search('tcs')).stocks.map(s => s.symbol), ['TCS', 'TCSPOWER']);
+    assert.deepEqual((await search('services tata')).stocks.map(s => s.symbol), ['TCS']);
+});
+
+test('overlap is the smaller share in each common company', () => {
+    const share = (name, allocation, type = 'Equity') => ({ name, allocation, type });
+    const { percent, commonCount, common } = findOverlap(
+        [share('HDFC Bank Ltd', 8), share('Infosys Ltd', 5), share('TREPS', 10, 'Repo')],
+        [share('HDFC Bank Limited', 3), share('Infosys Ltd', 6), share('TREPS', 10, 'Repo'), share('ITC Ltd', 2)]);
+    assert.deepEqual([percent, commonCount, common[0].name], [8, 2, 'Infosys Ltd']);
+});
+
+test('calculators agree with the standard formulas', () => {
+    // A SIP of 10,000 for 10 years at 12% a year, paid at the start of each month
+    const r = 1.12 ** (1 / 12) - 1;
+    const last = projectSip({ monthly: 10000, years: 10, rate: 12 }).at(-1);
+    close(last.value, 10000 * (((1 + r) ** 120 - 1) / r) * (1 + r), 0.5);
+    assert.equal(last.invested, 1200000);
+    close(projectSip({ monthly: 0, initial: 100000, years: 10, rate: 12 }).at(-1).value, 100000 * 1.12 ** 10);
+    assert.equal(projectSip({ monthly: 1000, years: 2, rate: 0, stepUp: 10 }).at(-1).invested, 12000 + 13200);
+
+    const goal = { target: 5000000, years: 12, rate: 12, stepUp: 10, initial: 100000 };
+    close(projectSip({ ...goal, monthly: monthlyForGoal(goal) }).at(-1).value, 5000000, 1);
+    assert.equal(monthlyForGoal({ ...goal, initial: 5000000 }), 0);
+    close(afterInflation(1.06 ** 5, 5, 6), 1, 1e-9);
+
+    const forever = projectWithdrawals({ amount: 1000000, monthly: 1000, years: 10, rate: 10 });
+    assert.equal(forever.lastsMonths, null);
+    const short = projectWithdrawals({ amount: 100000, monthly: 10000, years: 5, rate: 0 });
+    assert.deepEqual([short.lastsMonths, short.rows.at(-1).withdrawn, short.rows.at(-1).value], [10, 100000, 0]);
+});
+
+test('the time machine buys on real dates and needs enough history', () => {
+    const history = weekdays('2020-01-01', '2026-12-23', () => 10).map(p => [p.time, p.value]);
+    const sip = backtest({ history, amount: 1000, years: 3, mode: 'sip' });
+    assert.deepEqual([sip.invested, Math.round(sip.current)], [36000, 36000]);
+    const growing = weekdays('2020-01-01', '2026-12-23', years => 10 * 1.1 ** years).map(p => [p.time, p.value]);
+    close(backtest({ history: growing, amount: 1000, years: 5, mode: 'once' }).current, 1000 * 1.1 ** 5, 3);
+    assert.equal(backtest({ history, amount: 1000, years: 10, mode: 'sip' }), null);
+});
+
+test('falls, rolling returns and calendar returns', () => {
+    const points = [100, 120, 90, 60, 80, 130].map((value, i) => [i * DAY, value]);
+    assert.deepEqual(maxDrawdown(points), { percent: -50, from: DAY, to: 3 * DAY, recovered: 5 * DAY });
+    assert.equal(maxDrawdown([[0, 1], [DAY, 2]]), null);
+
+    const steady = weekdays('2018-01-01', '2026-12-23', years => 100 * 1.1 ** years).map(p => [p.time, p.value]);
+    const summary = summarizeRolling(rollingReturns(steady, 3));
+    close(summary.worst, 10, 0.1);
+    close(summary.best, 10, 0.1);
+    assert.equal(summary.positive, 100);
+
+    const [newest, oldest] = [calendarReturns(steady)[0], calendarReturns(steady).at(-1)];
+    assert.deepEqual([newest.year, oldest.year, oldest.total, oldest.months[0]], [2026, 2018, null, null]);
+    close(calendarReturns(steady)[1].total, 10, 0.2);
+
+    const [a, b] = compareFrom([steady, steady.slice(500)], 'All');
+    assert.equal(a[0][0], b[0][0]); // Both start with the newer one
+    assert.equal(a[0][1], 0);
+});
+
+test('map tiles fill the space in proportion', () => {
+    const tiles = squarify([{ value: 6 }, { value: 3 }, { value: 1 }], 200, 100);
+    for (const tile of tiles) close((tile.width * tile.height) / 20000, tile.value / 10, 1e-9);
+    assert.ok(tiles.every(t => t.x >= 0 && t.y >= 0 && t.x + t.width <= 200.001 && t.y + t.height <= 100.001));
 });
