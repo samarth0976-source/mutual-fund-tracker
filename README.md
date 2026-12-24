@@ -63,7 +63,7 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
 | Indices, ETFs, stock prices | TradingView (up to 15 minutes delayed) |
 | Stock price history | Yahoo Finance, then Groww |
 | IPOs | Groww |
-| News | Moneycontrol |
+| News | Groww |
 
 These are public but mostly unofficial, so any of them can change. When one fails, the app shows the last good data with
 its time, or says the data isn't available. It never fills gaps with made-up values.
