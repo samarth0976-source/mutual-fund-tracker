@@ -163,11 +163,33 @@ test('IPOs come from the page, with details for the ones that have dates', async
     assert.deepEqual([value.closed[0].listingGain, value.closed[0].subscription], [3.79, null]);
 });
 
-test('news keeps only real article links', () => {
-    const item = (href, title) => `<li class="clearfix" id="x"><a href="${href}"><img></a><h2><a href="${href}" title="t">${title}</a></h2><p>..</p><span>Dec 24</span></li>`;
-    const news = parseNews(`<ul>${item('https://example.com/a', 'Sensex &amp; Nifty&#39;s <b>rally</b>')}${item('javascript:alert(1)', 'Bad')}${item('https://example.com/a', 'Again')}</ul>`);
-    assert.deepEqual(news.map(n => [n.url, n.published]), [['https://example.com/a', 'Dec 24']]);
-    assert.equal(parseNews(item('https://example.com/b', 'Sensex &amp; Nifty&#39;s <b>rally</b>'))[0].title, "Sensex & Nifty's rally");
+test('news has the company to open and the right time', () => {
+    const story = (postId, publishedAt, data) => ({ postId, publishedAt, data });
+    const news = parseNews([
+        story('a', '2026-12-24T09:00:00', { title: 'Older', body: null, cta: [] }),
+        story('b', '2026-12-24T18:05:05', {
+            title: ' GST order ', body: 'First.\n\nSecond.\n\nSource: Someone',
+            cta: [{ type: 'STOCK', ctaText: 'Interglobe Aviation', meta: { nseScriptCode: 'INDIGO' } }]
+        }),
+        story('c', '2026-12-24T18:00:00', { title: '' })
+    ]);
+    assert.deepEqual(news, [
+        {
+            id: 'b', title: 'GST order', summary: 'First.\n\nSecond.', company: 'Interglobe Aviation',
+            symbol: 'INDIGO', publishedAt: '2026-12-24T12:35:05.000Z'
+        },
+        { id: 'a', title: 'Older', summary: null, company: null, symbol: null, publishedAt: '2026-12-24T03:30:00.000Z' }
+    ]);
+});
+
+test('a broken Redis is left alone for a while and never breaks a request', async () => {
+    let calls = 0;
+    const broken = async () => { calls++; throw new Error('fetch failed'); };
+    const cache = createCache({ get: broken, set: broken });
+    for (const key of ['a', 'b', 'c']) {
+        assert.equal((await cache.get(key, 1000, async () => key, { persist: true })).value, key);
+    }
+    assert.equal(calls, 1);
 });
 
 test('the cache shares requests, keeps old data when a source fails, and reports its age', async () => {

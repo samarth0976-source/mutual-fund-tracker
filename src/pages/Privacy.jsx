@@ -39,7 +39,7 @@ const Privacy = () => {
             icon: <Globe className="w-5 h-5" />,
             title: "Third-Party Services",
             content: [
-                "Groww, MFAPI, TradingView, Yahoo Finance and Moneycontrol: Our server gets market data from them. They receive no information about you.",
+                "Groww, MFAPI, TradingView and Yahoo Finance: Our server gets market data from them. They receive no information about you.",
                 "Cashfree: Receives your username, email and user ID when you pay for Pro.",
                 "Google Gemini: Writes the fund analysis from public fund data. It receives no information about you.",
                 "We do not sell your personal data to any third parties."
