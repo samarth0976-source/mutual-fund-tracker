@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { CandlestickChart, Home, Layers, Menu, PieChart } from 'lucide-react';
+import { Compass, Home, Layers, Menu, PieChart } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
 import { LEGAL, PAGES } from '../../utils/pages';
 import { Modal } from '../ui';
 
-const TABS = [['/', 'Home', Home], ['/market', 'Funds', Layers], ['/stocks', 'Stocks', CandlestickChart], ['/portfolio', 'Portfolio', PieChart]];
+const TABS = [['/', 'Home', Home], ['/finder', 'Finder', Compass], ['/market', 'Funds', Layers], ['/portfolio', 'Portfolio', PieChart]];
 const MORE = PAGES.filter(page => !TABS.some(([path]) => path === page.path));
 
 /** The menu on phones */

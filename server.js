@@ -11,6 +11,7 @@ import { Redis } from '@upstash/redis';
 import { createAi } from './lib/ai.js';
 import { createCache } from './lib/cache.js';
 import { createFunds } from './lib/funds.js';
+import { createFinder } from './lib/finder.js';
 import { createIpos } from './lib/ipo.js';
 import { createMarket } from './lib/market.js';
 import { createNews } from './lib/news.js';
@@ -19,6 +20,7 @@ import { createUserStore } from './lib/userStore.js';
 import { createAuth } from './routes/auth.js';
 import { createDataRoutes } from './routes/data.js';
 import { createPaymentRoutes } from './routes/payments.js';
+import { createFinderRoutes } from './routes/finder.js';
 import { createPortfolioRoutes } from './routes/portfolio.js';
 import { createWatchlistRoutes } from './routes/watchlists.js';
 
@@ -32,6 +34,9 @@ let User = null;
 let Watchlist = null;
 let ContactMessage = null;
 let PortfolioEntry = null;
+let TradePlan = null;
+let Snapshot = null;
+let FinderList = null;
 
 if (useMongo) {
     // Fail quickly while disconnected instead of leaving requests waiting
@@ -40,15 +45,16 @@ if (useMongo) {
     mongoose.set('autoIndex', false);
     mongoose.set('autoCreate', false);
 
-    [User, Watchlist, ContactMessage, PortfolioEntry] = (await Promise.all([
-        import('./models/User.js'), import('./models/Watchlist.js'), import('./models/ContactMessage.js'), import('./models/PortfolioEntry.js')
+    [User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, Snapshot, FinderList] = (await Promise.all([
+        import('./models/User.js'), import('./models/Watchlist.js'), import('./models/ContactMessage.js'), import('./models/PortfolioEntry.js'),
+        import('./models/TradePlan.js'), import('./models/Snapshot.js'), import('./models/FinderList.js')
     ])).map(module => module.default);
 
     const connect = async () => {
         try {
             await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
             console.log('✅ Connected to MongoDB');
-            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry].map(model => model.createIndexes()))
+            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, FinderList].map(model => model.createIndexes()))
                 .catch(error => console.error('Could not build indexes:', error.message));
         } catch (error) {
             console.error('❌ MongoDB connection failed, retrying in 30 seconds:', error.message);
@@ -104,6 +110,8 @@ const redis = env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN
 const cache = createCache(redis);
 const market = createMarket(cache);
 const funds = createFunds(cache, market);
+const ipos = createIpos(cache);
+const finder = createFinder({ funds, market, ipos, Snapshot, FinderList, isReady: () => mongoose.connection.readyState === 1 });
 const ai = createAi({ cache, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-flash-latest' });
 const cashfree = createCashfreeClient({
     appId: env.CASHFREE_APP_ID,
@@ -112,7 +120,7 @@ const cashfree = createCashfreeClient({
     returnUrlBase: (env.FRONTEND_URL || 'https://mutual-fund-tracker-one.vercel.app').replace(/\/+$/, '')
 });
 const userStore = createUserStore({
-    User, userData: [Watchlist, ContactMessage, PortfolioEntry].filter(Boolean), usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
+    User, userData: [Watchlist, ContactMessage, PortfolioEntry, TradePlan].filter(Boolean), usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
 });
 const { router: authRoutes, authenticate, requirePro } = createAuth({ User, userStore, getJwtSecret });
 
@@ -178,8 +186,14 @@ app.post('/api/cache/clear', async (req, res) => {
     res.json({ message: 'Cache cleared' });
 });
 
+// Someone is using the site, so have today's measurements ready by the time they open the finder
+app.use('/api/funds/highlights', (req, res, next) => {
+    finder.keepFresh();
+    next();
+});
+app.use('/api', createFinderRoutes({ finder, market, TradePlan, authenticate }));
 app.use('/api', createDataRoutes({
-    funds, market, ipos: createIpos(cache), news: createNews(cache), ai, authenticate, requirePro
+    funds, market, ipos, news: createNews(cache), ai, authenticate, requirePro
 }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found' }));
 

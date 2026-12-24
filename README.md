@@ -5,6 +5,8 @@ Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in th
 - **Portfolio:** SIPs, purchases and sales with live value, XIRR and a comparison with the NIFTY 50. Mutual funds can be
   imported from a CAMS or KFintech statement (CAS), which is read in the browser and never uploaded. SIP payments and share
   splits are filled in from real prices. Pro adds an X-ray of the companies, costs and overlap inside your funds.
+- **Finder:** funds, ETFs, shares and IPOs matched to someone's time, risk and aim, with how often the same rule worked
+  in the past, a target and stop-loss tester, and a public track record of what it showed.
 - **Funds:** filters, charts, risk ratios, rolling and monthly returns, holdings, and up to four funds side by side.
 - **Stocks and ETFs:** market map, ready-made screens, key ratios, results, shareholding and similar companies.
 - **IPOs:** dates, price band, smallest amount, results, strengths and risks.
@@ -58,6 +60,7 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
 | `routes/` | Accounts, portfolio, watchlists, payments and market data endpoints |
 | `lib/` | Data sources, cache, portfolio calculations, account storage, payments, AI |
 | `models/` | MongoDB collections |
+| `research/` | Scripts that tested the finder's rules on past prices. Their results are in `lib/evidence.js` |
 | `src/` | Website (React) |
 | `test/` | Automated tests |
 
