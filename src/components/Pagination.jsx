@@ -7,7 +7,7 @@ const Pagination = ({ page, pageSize, total, onChange }) => {
     // Up to five page numbers around the current one
     const first = Math.max(1, Math.min(page - 2, pages - 4));
     const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => first + i);
-    const button = 'min-w-9 h-9 px-2 rounded-lg text-sm flex items-center justify-center';
+    const button = 'min-w-9 h-9 px-2 rounded-full text-sm flex items-center justify-center';
 
     return (
         <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border">
@@ -20,7 +20,7 @@ const Pagination = ({ page, pageSize, total, onChange }) => {
                 </button>
                 {numbers.map(number => (
                     <button key={number} onClick={() => onChange(number)} aria-current={number === page ? 'page' : undefined}
-                        className={`${button} ${number === page ? 'bg-primary text-white font-medium' : 'text-text hover:bg-fill'}`}>
+                        className={`${button} ${number === page ? 'bg-ink font-medium text-on-ink' : 'text-text hover:bg-fill'}`}>
                         {number}
                     </button>
                 ))}

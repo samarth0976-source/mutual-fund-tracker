@@ -1,5 +1,5 @@
 // Lets the installed app open offline. Market data always comes from the network.
-const CACHE = 'fundx-v2';
+const CACHE = 'fundx-v3';
 
 self.addEventListener('install', (event) => {
     event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(['/', '/icons/icon-192.png'])));

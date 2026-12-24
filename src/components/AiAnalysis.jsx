@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
+import { useApi } from '../hooks/useApi';
 import { api } from '../services/api';
-import { Alert, Modal, Spinner } from './ui';
+import { Alert, Modal, Section, Spinner } from './ui';
 
 const AiAnalysis = ({ fund }) => {
+    const status = useApi('/status');
     const [open, setOpen] = useState(false);
     const [analysis, setAnalysis] = useState(null);
     const [error, setError] = useState(null);
@@ -19,14 +21,14 @@ const AiAnalysis = ({ fund }) => {
         }
     };
 
+    // Only offered when the server's AI key works
+    if (!status.data?.ai) return null;
     return (
-        <section className="bg-secondary/10 border border-secondary/30 p-4 lg:p-6 rounded-xl lg:rounded-2xl">
-            <h2 className="text-base lg:text-lg font-bold text-text mb-1 flex items-center gap-2"><Sparkles className="w-5 h-5 text-secondary" /> FundX AI</h2>
-            <p className="text-sm text-muted mb-4">A plain-language summary of this fund.</p>
-            <button onClick={analyze} className="w-full py-2.5 bg-secondary text-white font-bold rounded-xl hover:opacity-90 transition-opacity">Analyze</button>
+        <Section title="In plain words" subtitle="A summary of this fund, written by AI from the figures on this page">
+            <div className="px-4 pb-5 lg:px-6"><button onClick={analyze} className="button-quiet"><Sparkles className="h-4 w-4" /> Explain this fund</button></div>
 
             {open && (
-                <Modal title="FundX AI analysis" onClose={() => setOpen(false)} className="max-w-2xl">
+                <Modal title="Explained by AI" onClose={() => setOpen(false)} className="sm:max-w-2xl">
                     <p className="mb-4 text-sm font-semibold text-primary">{fund.name}</p>
                     {error && <Alert>{error}</Alert>}
                     {!error && !analysis && <Spinner className="py-10">Reading the fund's data...</Spinner>}
@@ -38,7 +40,7 @@ const AiAnalysis = ({ fund }) => {
                     )}
                 </Modal>
             )}
-        </section>
+        </Section>
     );
 };
 

@@ -4,12 +4,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import Field from '../components/Field';
 import { Alert, Modal } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
+import { useTitle } from '../hooks/useTitle';
 import { api } from '../services/api';
 import { payForPro } from '../services/payments';
 import { formatDate } from '../utils/format';
 
-const card = 'bg-surface border border-border rounded-xl lg:rounded-2xl p-4 lg:p-6';
-const primaryButton = 'px-4 py-2.5 bg-primary text-white text-sm font-medium rounded-xl hover:opacity-90 disabled:opacity-50';
+const card = 'card p-5 lg:p-6';
+const primaryButton = 'button-main';
 
 const Subscription = ({ user }) => {
     const navigate = useNavigate();
@@ -30,8 +31,8 @@ const Subscription = ({ user }) => {
     if (!user.isPro) {
         return (
             <section className={card}>
-                <h2 className="text-lg font-bold text-text mb-1">Free account</h2>
-                <p className="text-sm text-muted mb-4">Pro adds quick fund search on every page.</p>
+                <h2 className="mb-1 font-display text-lg font-semibold text-text">Free account</h2>
+                <p className="text-sm text-muted mb-4">Pro adds X-ray for your portfolio and fund overlap.</p>
                 <Link to="/payment" className={`${primaryButton} inline-block`}>See Pro</Link>
             </section>
         );
@@ -40,7 +41,7 @@ const Subscription = ({ user }) => {
     const expiring = user.isGracePeriod || user.daysRemaining <= 5;
     return (
         <section className={card}>
-            <h2 className="text-lg font-bold text-text mb-4">Pro subscription</h2>
+            <h2 className="mb-4 font-display text-lg font-semibold text-text">Pro subscription</h2>
             {/* Pro given by the owner has no end date */}
             {user.subscriptionExpiry ? (
                 <div className="space-y-4">
@@ -119,10 +120,10 @@ const DeleteAccount = ({ onClose }) => {
     return (
         <Modal title="Delete account" onClose={onClose}>
             <form onSubmit={submit} className="space-y-4">
-                <p className="text-sm text-muted">This permanently deletes your account, watchlists and any remaining Pro time. It can't be undone.</p>
+                <p className="text-sm text-muted">This permanently deletes your account, portfolio, watchlists and any remaining Pro time. It can't be undone.</p>
                 {error && <Alert>{error}</Alert>}
                 <Field label="Type DELETE to confirm" autoComplete="off" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
-                <button type="submit" disabled={deleting || confirmation !== 'DELETE'} className="w-full px-4 py-2.5 rounded-xl bg-danger text-white font-medium disabled:opacity-50">
+                <button type="submit" disabled={deleting || confirmation !== 'DELETE'} className="button-danger w-full">
                     {deleting ? 'Deleting...' : 'Delete my account'}
                 </button>
             </form>
@@ -135,10 +136,11 @@ const Profile = () => {
     const [dialog, setDialog] = useState(null);
     const [message, setMessage] = useState(null);
     const closeDialog = () => setDialog(null);
+    useTitle('Profile');
 
     return (
         <div className="max-w-3xl space-y-4 lg:space-y-6">
-            <h1 className="text-xl lg:text-2xl font-bold text-text">My Profile</h1>
+            <h1 className="font-display text-3xl font-semibold tracking-tight lg:text-4xl">My profile</h1>
             {message && <p role="status" className="p-3 rounded-xl bg-success/10 text-success text-sm">{message}</p>}
 
             <section className={card}>
@@ -158,9 +160,9 @@ const Profile = () => {
             <Subscription user={user} />
 
             <section className={`${card} border-danger/30`}>
-                <h2 className="text-lg font-bold text-danger mb-1">Delete account</h2>
+                <h2 className="mb-1 font-display text-lg font-semibold text-danger">Delete account</h2>
                 <p className="text-sm text-muted mb-4">Removes your account and everything saved in it.</p>
-                <button onClick={() => setDialog('delete')} className="px-4 py-2.5 text-sm text-danger border border-danger/50 hover:bg-danger/10 rounded-xl font-medium">Delete account</button>
+                <button onClick={() => setDialog('delete')} className="button border border-danger/50 text-danger hover:bg-danger/10">Delete account</button>
             </section>
 
             {dialog === 'password' && <PasswordForm onClose={closeDialog} onDone={() => { closeDialog(); setMessage('Your password was changed.'); }} />}

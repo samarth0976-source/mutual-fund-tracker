@@ -67,7 +67,7 @@ const PaymentStatus = () => {
 
     return (
         <div className="py-10 flex items-center justify-center">
-            <div className="bg-surface border border-border p-8 rounded-xl shadow-lg max-w-md w-full text-center">
+            <div className="card w-full max-w-md p-8 text-center">
                 {status === 'verifying' && (
                     <>
                         <div className="animate-spin rounded-full h-12 w-12 border-2 border-border border-t-primary mx-auto mb-4"></div>
@@ -82,7 +82,7 @@ const PaymentStatus = () => {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                             </svg>
                         </div>
-                        <h2 className="text-2xl font-bold text-success mb-2">Payment Successful!</h2>
+                        <h2 className="mb-2 font-display text-2xl font-semibold text-success">Payment Successful!</h2>
                         <p className="text-muted mb-2">Your Pro subscription is now active.</p>
                         {user && (
                             <p className="text-sm text-muted mb-4">Valid until: {formatDate(user.subscriptionExpiry)}</p>
@@ -100,11 +100,11 @@ const PaymentStatus = () => {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
                         </div>
-                        <h2 className="text-2xl font-bold text-danger mb-2">Payment Failed</h2>
+                        <h2 className="mb-2 font-display text-2xl font-semibold text-danger">Payment Failed</h2>
                         <p className="text-muted">We couldn't verify your payment.</p>
                         <button
                             onClick={() => navigate('/payment')}
-                            className="mt-6 bg-primary text-white px-6 py-2 rounded-lg hover:opacity-90"
+                            className="button-main mt-6"
                         >
                             Try Again
                         </button>
@@ -113,7 +113,7 @@ const PaymentStatus = () => {
 
                 {(status === 'pending' || status === 'error') && (
                     <>
-                        <h2 className="text-2xl font-bold text-warning mb-2">
+                        <h2 className="mb-2 font-display text-2xl font-semibold text-warning">
                             {status === 'pending' ? 'Payment Processing' : "Couldn't Check Your Payment"}
                         </h2>
                         <p className="text-muted">
@@ -126,7 +126,7 @@ const PaymentStatus = () => {
                                 <p className="text-sm text-muted mt-2">Order: {orderId}</p>
                                 <button
                                     onClick={checkAgain}
-                                    className="mt-6 bg-primary text-white px-6 py-2 rounded-lg hover:opacity-90"
+                                    className="button-main mt-6"
                                 >
                                     Check Again
                                 </button>

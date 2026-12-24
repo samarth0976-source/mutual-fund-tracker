@@ -19,6 +19,7 @@ import { createUserStore } from './lib/userStore.js';
 import { createAuth } from './routes/auth.js';
 import { createDataRoutes } from './routes/data.js';
 import { createPaymentRoutes } from './routes/payments.js';
+import { createPortfolioRoutes } from './routes/portfolio.js';
 import { createWatchlistRoutes } from './routes/watchlists.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,7 @@ const useMongo = Boolean(env.MONGODB_URI);
 let User = null;
 let Watchlist = null;
 let ContactMessage = null;
+let PortfolioEntry = null;
 
 if (useMongo) {
     // Fail quickly while disconnected instead of leaving requests waiting
@@ -38,15 +40,15 @@ if (useMongo) {
     mongoose.set('autoIndex', false);
     mongoose.set('autoCreate', false);
 
-    [User, Watchlist, ContactMessage] = (await Promise.all([
-        import('./models/User.js'), import('./models/Watchlist.js'), import('./models/ContactMessage.js')
+    [User, Watchlist, ContactMessage, PortfolioEntry] = (await Promise.all([
+        import('./models/User.js'), import('./models/Watchlist.js'), import('./models/ContactMessage.js'), import('./models/PortfolioEntry.js')
     ])).map(module => module.default);
 
     const connect = async () => {
         try {
             await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
             console.log('✅ Connected to MongoDB');
-            await Promise.all([User, Watchlist, ContactMessage].map(model => model.createIndexes()))
+            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry].map(model => model.createIndexes()))
                 .catch(error => console.error('Could not build indexes:', error.message));
         } catch (error) {
             console.error('❌ MongoDB connection failed, retrying in 30 seconds:', error.message);
@@ -102,7 +104,7 @@ const redis = env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN
 const cache = createCache(redis);
 const market = createMarket(cache);
 const funds = createFunds(cache, market);
-const ai = createAi({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-flash-latest' });
+const ai = createAi({ cache, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-flash-latest' });
 const cashfree = createCashfreeClient({
     appId: env.CASHFREE_APP_ID,
     secret: env.CASHFREE_SECRET,
@@ -110,7 +112,7 @@ const cashfree = createCashfreeClient({
     returnUrlBase: (env.FRONTEND_URL || 'https://mutual-fund-tracker-one.vercel.app').replace(/\/+$/, '')
 });
 const userStore = createUserStore({
-    User, Watchlist, ContactMessage, usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
+    User, userData: [Watchlist, ContactMessage, PortfolioEntry].filter(Boolean), usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
 });
 const { router: authRoutes, authenticate, requirePro } = createAuth({ User, userStore, getJwtSecret });
 
@@ -127,17 +129,18 @@ app.use(express.json({ limit: '50kb' }));
 
 app.get('/health', (req, res) => res.send('OK'));
 
-app.get('/api/status', (req, res) => {
+app.get('/api/status', async (req, res) => {
     const connected = mongoose.connection.readyState === 1;
     res.json({
         accounts: useMongo ? (connected ? 'mongodb' : 'unavailable') : 'file',
         payments: cashfree.isConfigured,
-        ai: ai.isConfigured
+        ai: await ai.isAvailable().catch(() => false)
     });
 });
 
 app.use('/api/auth', requireDatabase, authRoutes);
 app.use('/api/watchlist', requireDatabase, createWatchlistRoutes({ Watchlist, authenticate }));
+app.use('/api/portfolio', requireDatabase, createPortfolioRoutes({ PortfolioEntry, funds, market, authenticate, requirePro }));
 app.use('/api/payment', requireDatabase, createPaymentRoutes({ cashfree, userStore, authenticate }));
 
 app.post('/api/contact', requireDatabase, authenticate, async (req, res) => {

@@ -7,7 +7,7 @@ import { formatUpdated } from '../../utils/format';
 
 const SEEN_KEY = 'lastNewsSeen';
 
-const Story = ({ story, onOpen }) => {
+export const Story = ({ story, onOpen }) => {
     const content = (
         <>
             <span className="block text-sm font-medium text-text mb-1">{story.title}</span>
@@ -42,14 +42,14 @@ const News = () => {
 
     return (
         <div className="relative" ref={ref}>
-            <button onClick={toggle} aria-label="Market news" aria-expanded={open} className="relative text-muted hover:text-text transition-colors p-2">
-                <Bell className="w-5 h-5" />
-                {latest && latest !== seen && <span className="absolute top-1 right-1 w-2 h-2 bg-danger rounded-full" />}
+            <button onClick={toggle} aria-label="Market news" aria-expanded={open} className="icon-button relative">
+                <Bell className="h-5 w-5" />
+                {latest && latest !== seen && <span className="absolute right-2 top-2 h-2 w-2 bg-danger rounded-full" />}
             </button>
 
             {open && (
-                <div className="fixed left-4 right-4 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-surface border border-border rounded-xl shadow-2xl max-h-96 overflow-y-auto z-50">
-                    <h2 className="px-4 py-3 border-b border-border font-semibold text-text">Market news</h2>
+                <div className="pop-in fixed inset-x-3 top-[4.25rem] z-50 max-h-[70vh] overflow-y-auto rounded-2xl border border-border bg-surface shadow-float sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:w-96">
+                    <h2 className="border-b border-border px-4 py-3 font-display font-semibold text-text">Market news</h2>
                     {news.map(item => (
                         <Story key={item.id} story={item} onOpen={() => setOpen(false)} />
                     ))}

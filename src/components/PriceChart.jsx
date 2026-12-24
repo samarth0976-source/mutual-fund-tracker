@@ -1,75 +1,62 @@
-import { useId, useMemo, useState } from 'react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatDate, formatPrice } from '../utils/format';
+import { useMemo, useState } from 'react';
+import { useApi } from '../hooks/useApi';
+import { compareFrom } from '../utils/analytics';
+import { formatDate, formatNumber, formatPercent, formatPrice } from '../utils/format';
 import { changePercent, coversPeriod, slicePeriod } from '../utils/history';
-import { Return } from './ui';
+import LineChart from './charts/LineChart';
+import { Return, Tabs } from './ui';
 
-const MAX_POINTS = 500;
-
-/** Keeps long histories quick to draw. Always includes the last point. */
-const thin = (points) => {
-    const step = Math.ceil(points.length / MAX_POINTS);
-    return step <= 1 ? points : points.filter((_, i) => (points.length - 1 - i) % step === 0);
-};
-
-const PriceChart = ({ history, periods, label }) => {
-    const gradientId = useId();
+/** Price over a chosen period, with the NIFTY 50 to compare if wanted. `history` is [[seconds, price]]. */
+const PriceChart = ({ history, periods, name }) => {
     const available = useMemo(() => periods.filter(p => coversPeriod(history, p)), [history, periods]);
     const [selected, setSelected] = useState('1Y');
+    const [comparing, setComparing] = useState(false);
+    const benchmark = useApi(comparing ? '/market/benchmark' : null);
     const period = available.includes(selected) ? selected : available.at(-1);
 
     const points = useMemo(() => (period ? slicePeriod(history, period) : []), [history, period]);
-    const data = useMemo(() => thin(points).map(([time, value]) => ({ time, value })), [points]);
-
-    if (!period) {
-        return <p className="py-16 text-center text-sm text-muted">No price history is available.</p>;
-    }
+    const compared = useMemo(() => (comparing && benchmark.data && points.length > 1
+        ? compareFrom([points, benchmark.data.history], 'All') : null), [comparing, benchmark.data, points]);
 
     const change = changePercent(points);
     const color = change >= 0 ? 'var(--success)' : 'var(--danger)';
-    const longPeriod = points.at(-1)[0] - points[0][0] > 400 * 24 * 60 * 60;
-    const formatTick = (time) => new Date(time * 1000).toLocaleDateString('en-IN', longPeriod
-        ? { month: 'short', year: '2-digit', timeZone: 'UTC' }
-        : { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const series = useMemo(() => (compared
+        ? [{ name, color: 'var(--series-1)', points: compared[0] }, { name: 'NIFTY 50', color: 'var(--series-2)', points: compared[1] }]
+        : [{ name, color, points }]), [compared, name, color, points]);
+
+    if (!period) return <p className="py-16 text-center text-sm text-muted">No price history is available.</p>;
 
     return (
         <div>
-            <p className="text-sm text-muted" data-testid="period-change">
-                <Return value={change} /> {period === 'All' ? `since ${formatDate(points[0][0] * 1000)}` : `over ${period}`}
-            </p>
-            <div className="h-[220px] lg:h-[350px] w-full mt-4">
-                <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height: 300 }}>
-                    <AreaChart data={data} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
-                        <defs>
-                            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor={color} stopOpacity={0.3} />
-                                <stop offset="95%" stopColor={color} stopOpacity={0} />
-                            </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                        <XAxis dataKey="time" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={formatTick}
-                            tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={50} />
-                        <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={50}
-                            domain={['auto', 'auto']} tickFormatter={(value) => value.toLocaleString('en-IN', { maximumFractionDigits: 1 })} />
-                        <Tooltip
-                            contentStyle={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--border)', borderRadius: 8, fontSize: 12 }}
-                            itemStyle={{ color: 'var(--text)' }}
-                            labelStyle={{ color: 'var(--muted)' }}
-                            labelFormatter={(time) => formatDate(time * 1000)}
-                            formatter={(value) => [formatPrice(value), label]}
-                        />
-                        <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2} fill={`url(#${gradientId})`} animationDuration={400} />
-                    </AreaChart>
-                </ResponsiveContainer>
+            <div className="mb-3 flex min-h-[28px] flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted" data-testid="period-change">
+                    <Return value={change} /> {period === 'All' ? `since ${formatDate(points[0][0] * 1000)}` : `over ${period}`}
+                </p>
+                {compared && (
+                    <p className="flex gap-4 text-xs text-muted">
+                        {series.map(line => (
+                            <span key={line.name} className="flex items-center gap-1.5">
+                                <span className="h-0.5 w-3.5 rounded" style={{ background: line.color }} />
+                                <span className="max-w-[10rem] truncate">{line.name}</span>
+                                <span className="font-semibold tabular-nums text-text">{formatPercent(line.points.at(-1)[1])}</span>
+                            </span>
+                        ))}
+                    </p>
+                )}
             </div>
-            <div className="flex flex-wrap gap-1.5 lg:gap-2 mt-4 pt-4 border-t border-border">
-                {available.map(option => (
-                    <button key={option} onClick={() => setSelected(option)} aria-pressed={option === period}
-                        className={`px-3 lg:px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${option === period ? 'bg-primary text-white' : 'text-muted hover:bg-fill hover:text-text'}`}>
-                        {option}
-                    </button>
-                ))}
+            <LineChart key={compared ? 'compare' : 'price'} series={series} height={320} area={!compared} measure={!compared} baseline={compared ? 0 : undefined}
+                format={compared ? formatPercent : formatPrice}
+                formatAxis={(value) => (compared ? `${formatNumber(value, 0)}%` : value.toLocaleString('en-IN', { maximumFractionDigits: value < 10 ? 2 : 0 }))}
+                label={`${name} over ${period}: ${formatPercent(change)}`} />
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <Tabs small label="Period" options={available.map(value => ({ value, label: value }))} value={period} onChange={setSelected} />
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-muted hover:text-text">
+                    <input type="checkbox" checked={comparing} onChange={(e) => setComparing(e.target.checked)} className="h-4 w-4 accent-primary" />
+                    Compare with NIFTY 50
+                </label>
             </div>
+            {benchmark.error && <p className="mt-2 text-xs text-danger">The NIFTY 50 can't be loaded right now.</p>}
+            {!comparing && <p className="mt-3 hidden text-xs text-muted lg:block">Drag across the chart to measure between two dates.</p>}
         </div>
     );
 };

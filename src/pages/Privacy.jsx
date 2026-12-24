@@ -11,6 +11,7 @@ const Privacy = () => {
             content: [
                 "Account Information: Your email address, username and password when you create an account. The password is stored only in hashed form.",
                 "Watchlists: The funds, stocks and ETFs you choose to save.",
+                "Portfolio: The purchases, sales and SIPs you enter. We don't connect to your bank or broker.",
                 "Messages: What you send us through the contact page.",
                 "Payments: The order numbers of your Pro payments.",
                 "Connection Data: Your IP address, used briefly to limit repeated login attempts."
@@ -21,7 +22,7 @@ const Privacy = () => {
             title: "How We Use Your Information",
             content: [
                 "To provide and maintain our mutual fund tracking services.",
-                "To save your watchlists and manage your Pro subscription.",
+                "To save your watchlists and portfolio, and manage your Pro subscription.",
                 "To answer the messages you send us."
             ]
         },
@@ -77,7 +78,7 @@ const Privacy = () => {
                     <ArrowLeft className="w-5 h-5 text-muted" />
                 </Link>
                 <div>
-                    <h1 className="text-xl lg:text-2xl font-bold text-text">Privacy Policy</h1>
+                    <h1 className="mb-2 font-display text-3xl font-semibold tracking-tight text-text lg:text-4xl">Privacy Policy</h1>
                     <p className="text-xs lg:text-sm text-muted">Last updated: {lastUpdated}</p>
                 </div>
             </div>
@@ -131,7 +132,7 @@ const Privacy = () => {
             </div>
 
             {/* Contact */}
-            <div className="bg-gradient-to-br from-primary/10 to-secondary/10 border border-primary/20 rounded-xl p-4 lg:p-6">
+            <div className="bg-primary/10 border border-primary/20 rounded-xl p-4 lg:p-6">
                 <div className="flex items-center gap-3 mb-3">
                     <Mail className="w-5 h-5 text-primary" />
                     <h2 className="text-base lg:text-lg font-bold text-text">Contact Us</h2>
