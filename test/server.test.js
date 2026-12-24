@@ -344,6 +344,19 @@ for (const { name, mongoUri } of storages) {
                 assert.match((await PortfolioEntry.findOne({ _id: insertedId })).endDate, /^\d{4}-\d{2}-\d{2}$/);
 
                 assert.equal((await call('GET', '/api/portfolio/xray', { token: user.token })).status, 403);
+
+                // A statement that makes no sense, and undoing imports without touching typed entries
+                const entry = { kind: 'buy', date: '2024-01-05', units: 1, price: 1 };
+                const statement = { from: '2024-01-01', to: '2024-12-31', schemes: [{ code: '1', source: 'a'.repeat(32), opening: 0, entries: [entry] }] };
+                for (const body of [{}, { ...statement, from: '2025-01-01' }, { ...statement, schemes: [] }, { ...statement, schemes: [{ ...statement.schemes[0], source: { $ne: 1 } }] }, { ...statement, schemes: [null] }]) {
+                    assert.equal((await call('POST', '/api/portfolio/import', { token: user.token, body })).status, 400);
+                }
+                assert.equal((await call('POST', '/api/portfolio/import', { body: statement })).status, 401);
+                await PortfolioEntry.insertOne({ ...valid, userId: String(user.id), name: 'A fund', units: 1, price: 1, source: 'b'.repeat(32) });
+                assert.equal((await call('DELETE', '/api/portfolio/import', { token: other.token })).data.deleted, 0);
+                assert.equal((await call('DELETE', '/api/portfolio/import', { token: user.token })).data.deleted, 1);
+                assert.equal(await PortfolioEntry.countDocuments({ userId: String(user.id) }), 1);
+
                 assert.equal((await call('DELETE', '/api/auth/account', { token: user.token })).status, 200);
                 assert.equal(await PortfolioEntry.countDocuments({ userId: String(user.id) }), 0);
                 await db.close();

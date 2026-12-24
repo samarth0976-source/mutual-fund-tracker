@@ -1,7 +1,7 @@
 // Portfolio calculations, checked against numbers worked out by hand. No network needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPortfolio, buildXray, pointFrom, sipDates, summarize, toSeconds, toTrades, xirr } from '../lib/portfolio.js';
+import { buildPortfolio, buildXray, mergeStatement, pointFrom, sipDates, summarize, toSeconds, toTrades, xirr } from '../lib/portfolio.js';
 
 const DAY = 24 * 60 * 60;
 const close = (actual, expected, tolerance = 0.01) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not close to ${expected}`);
@@ -102,4 +102,42 @@ test('X-ray adds up the same company across funds and direct shares', () => {
     ]));
     assert.deepEqual(xray.companies.map(c => [c.symbol, c.amount, c.percent, c.sources]), [['INFY', 2300, 57.5, 3], ['TCS', 50, 1.3, 1]]);
     assert.deepEqual([xray.yearlyCost, xray.costPercent, xray.companyCount, xray.sectors[0].amount], [15, 0.75, 2, 350]);
+});
+
+test('dividends count as money received, not as a sale', () => {
+    const prices = daily('2024-01-01', '2025-12-31', () => 100);
+    const entries = [{ kind: 'buy', date: '2024-01-01', units: 10, price: 100 }, { kind: 'payout', date: '2025-01-01', amount: 50 }, { kind: 'buy', date: '2025-02-01', units: 1, price: 0 }];
+    const { summary, holdings, history } = buildPortfolio([position(entries, prices)], prices, toSeconds('2025-12-31'));
+    assert.deepEqual([holdings[0].units, summary.invested, summary.realised, summary.current], [11, 1000, 50, 1100]);
+    close(summary.xirr, 7.36, 0.05);
+    close(history.at(-1)[1], 1100);
+});
+
+test('yearly statements add up to the same portfolio in any order, and again when repeated', () => {
+    const buy = (date, units) => ({ kind: 'buy', date, units, price: 10 });
+    const sell = (date, units) => ({ kind: 'sell', date, units, price: 12 });
+    const year = (y, opening, entries) => [{ opening, openingPrice: 9, entries }, { from: `${y}-01-01`, to: `${y}-12-31` }];
+    const statements = [
+        year(2021, 0, [buy('2021-03-05', 10), buy('2021-06-05', 5)]),
+        year(2022, 15, [buy('2022-03-05', 7), sell('2022-09-01', 22)]), // Everything sold
+        year(2023, 0, [buy('2023-01-01', 4)]),
+        year(2024, 4, [buy('2024-01-01', 1), { kind: 'payout', date: '2024-02-01', amount: 3 }])
+    ];
+    const importAll = (order) => order.reduce((saved, i) => mergeStatement(statements[i][0], saved, statements[i][1]), []);
+    const show = (entries) => entries.filter(e => e.units !== 0).map(e => `${e.date} ${e.kind} ${e.units ?? e.amount}${e.opening ? ' gap' : ''}`).sort();
+    const units = (entries) => summarize(toTrades(entries, [])).units;
+
+    const everything = show(statements.flatMap(([{ entries }]) => entries));
+    const orders = (list) => (list.length < 2 ? [list] : list.flatMap((item, i) => orders(list.toSpliced(i, 1)).map(rest => [item, ...rest])));
+    for (const order of orders([0, 1, 2, 3])) {
+        assert.deepEqual(show(importAll(order)), everything, order.join());
+        assert.deepEqual(show(importAll([...order, ...order])), everything, `${order.join()} twice`);
+        // On the way there, the units held always match the newest statement so far
+        for (let count = 1; count <= 4; count++) {
+            const newest = Math.max(...order.slice(0, count));
+            assert.equal(units(importAll(order.slice(0, count))), [15, 0, 4, 5][newest], order.slice(0, count).join());
+        }
+    }
+    assert.deepEqual(show(importAll([3])), ['2024-01-01 buy 1', '2024-01-01 buy 4 gap', '2024-02-01 payout 3']);
+    assert.deepEqual(show(importAll([0, 2])), ['2021-03-05 buy 10', '2021-06-05 buy 5', '2023-01-01 buy 4', '2023-01-01 sell 15 gap']);
 });

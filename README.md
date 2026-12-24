@@ -2,7 +2,8 @@
 
 Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in them.
 
-- **Portfolio:** SIPs, purchases and sales with live value, XIRR and a comparison with the NIFTY 50. SIP payments and share
+- **Portfolio:** SIPs, purchases and sales with live value, XIRR and a comparison with the NIFTY 50. Mutual funds can be
+  imported from a CAMS or KFintech statement (CAS), which is read in the browser and never uploaded. SIP payments and share
   splits are filled in from real prices. Pro adds an X-ray of the companies, costs and overlap inside your funds.
 - **Funds:** filters, charts, risk ratios, rolling and monthly returns, holdings, and up to four funds side by side.
 - **Stocks and ETFs:** market map, ready-made screens, key ratios, results, shareholding and similar companies.
@@ -67,7 +68,7 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
 | Data | Source |
 | --- | --- |
 | Fund list, returns, ratings, risk, holdings | Groww |
-| Fund NAV history | MFAPI |
+| Fund NAV history, ISINs | MFAPI |
 | Indices, ETFs, stock prices and ratios | TradingView (up to 15 minutes delayed) |
 | Company results, shareholding, business summary | Groww |
 | Stock and NIFTY 50 price history | Yahoo Finance, then Groww |
