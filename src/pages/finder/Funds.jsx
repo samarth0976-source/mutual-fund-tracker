@@ -119,7 +119,7 @@ const Results = ({ needs }) => {
                     <div>
                         <h2 className="font-display text-2xl font-semibold" data-testid="matched">{formatNumber(data.matched, 0)} of {formatNumber(data.considered, 0)} funds fit</h2>
                         <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-muted">
-                            Each made money in at least 90% of past periods like yours {needs.fall < 100 ? ', never fell more than you allow, and belongs to a type whose oldest funds usually didn\'t either' : ''}. {needs.aim === 'steady' ? 'Types further down fell more and earned more. ' : 'Types further down earned less and fell less. '}Within a type, the cheapest come first, not the past winners:
+                            Each made money in at least 90% of past periods like yours{needs.fall < 100 ? ', never fell more than you allow, and belongs to a type whose oldest funds usually didn\'t either' : ''}. {needs.aim === 'steady' ? 'Types further down fell more and earned more. ' : 'Types further down earned less and fell less. '}Within a type, the cheapest come first, not the past winners:
                             in our test, only {data.picking.pastWinners} of 100 past winners among equity funds beat the middle fund of their type afterwards. Funds that bet on one sector and funds of funds are left out.
                         </p>
                     </div>
