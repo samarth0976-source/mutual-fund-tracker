@@ -1,31 +1,47 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import { AIMS, FALLS, HORIZONS, STYLES } from '../lib/finder.js';
+import { NEEDS, SHARE_HORIZONS } from '../lib/finder.js';
 import { checkPlan } from '../lib/plans.js';
 
 const MAX_PLANS = 100;
+const MIN_AMOUNT = 500;
+const MAX_AMOUNT = 1e9;
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 export const createFinderRoutes = ({ finder, market, TradePlan, authenticate }) => {
     const router = express.Router();
 
     /** What someone said they need. Null if something is missing or made up. */
-    const readNeeds = ({ horizon, fall, aim, amount, mode }) => {
-        const needs = { horizon, fall: Number(fall), aim, amount: Number(amount) || null, mode: mode === 'once' ? 'once' : 'sip' };
-        return HORIZONS.includes(horizon) && FALLS.includes(needs.fall) && AIMS.includes(aim) && (needs.amount === null || needs.amount > 0) ? needs : null;
+    const readNeeds = ({ horizon, fall, aim, amount, mode, shares }) => {
+        const needs = { horizon, fall: Number(fall), aim, amount: Number(amount), mode: mode === 'sip' ? 'sip' : 'once', shares: shares === '1' };
+        return NEEDS.horizon.includes(horizon) && NEEDS.fall.includes(needs.fall) && NEEDS.aim.includes(aim) && needs.amount >= MIN_AMOUNT && needs.amount <= MAX_AMOUNT ? needs : null;
     };
 
-    for (const [path, find] of [['funds', finder.findFunds], ['etfs', finder.findEtfs]]) {
-        router.get(`/finder/${path}`, async (req, res) => {
-            const needs = readNeeds(req.query);
-            if (!needs) return res.status(400).json({ error: 'Answer the questions first' });
-            res.json(await find(needs));
-        });
-    }
+    // Visitors get a plan too. Someone who is signed in gets one that fits what they own.
+    router.get('/finder/plan', (req, res, next) => (req.headers.authorization ? authenticate(req, res, next) : next()), async (req, res) => {
+        const needs = readNeeds(req.query);
+        if (!needs) return res.status(400).json({ error: `Answer the questions, and enter an amount of ₹${MIN_AMOUNT} or more` });
+        if (needs.aim === 'tax' && !['medium', 'long'].includes(needs.horizon)) return res.status(400).json({ error: 'Tax-saving funds are locked for three years, so choose a longer time' });
+        res.json(await finder.makePlan(needs, req.query.portfolio === '0' ? null : req.user?.id));
+    });
 
-    router.get('/finder/stocks', async (req, res) => {
-        if (!STYLES.includes(req.query.style)) return res.status(400).json({ error: 'Choose a style' });
-        res.json(await finder.findStocks({ style: req.query.style, healthy: req.query.healthy === '1' }));
+    router.get('/finder/holdings', authenticate, async (req, res) => res.json(await finder.reviewHoldings(req.user.id)));
+
+    router.get('/finder/shares', async (req, res) => {
+        if (!SHARE_HORIZONS.includes(req.query.horizon)) return res.status(400).json({ error: 'Choose how long' });
+        res.json(await finder.findShares(req.query.horizon));
+    });
+    router.get('/finder/share', async (req, res) => {
+        const rating = await finder.findShare(String(req.query.symbol || ''));
+        if (!rating) return res.status(404).json({ error: 'This share is not rated' });
+        res.json(rating);
+    });
+
+    router.get('/finder/funds', async (req, res) => res.json(await finder.findFunds()));
+    router.get('/finder/fund', async (req, res) => {
+        const rank = await finder.findFund(String(req.query.code || ''));
+        if (!rank) return res.status(404).json({ error: 'This fund is not ranked' });
+        res.json(rank);
     });
 
     router.get('/finder/ipos', async (req, res) => res.json(await finder.findIpos()));

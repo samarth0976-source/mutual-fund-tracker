@@ -32,9 +32,9 @@ const Record = () => {
     const lists = data.lists.filter(list => list.weeks.length);
     return (
         <div className="space-y-6">
-            <p className="max-w-3xl text-sm leading-relaxed text-muted">Every week we save what the finder shows for five standard lists, before anyone knows how they turn out. They are never changed or removed, so you can see for yourself whether it works. Give it months, not days. Dividends aren't counted.</p>
+            <p className="max-w-3xl text-sm leading-relaxed text-muted">Every week we save what we suggest in five lists, before anyone knows how they turn out. They are never changed or removed, so you can see for yourself whether it works. Give it months, not days. Dividends aren't counted.</p>
             {!lists.length && <section className="card"><EmptyState icon={History} title="The first lists are being saved">Come back in a few minutes. Results start from then.</EmptyState></section>}
-            {lists.map(list => <Section key={list.id} title={list.label}><ul className="divide-y divide-border border-t border-border">{list.weeks.map(week => <Week key={week.date} week={week} />)}</ul></Section>)}
+            {lists.map(list => <Section key={list.id} title={list.label} subtitle={list.ended ? 'We no longer make this list' : null}><ul className="divide-y divide-border border-t border-border">{list.weeks.map(week => <Week key={week.date} week={week} />)}</ul></Section>)}
         </div>
     );
 };

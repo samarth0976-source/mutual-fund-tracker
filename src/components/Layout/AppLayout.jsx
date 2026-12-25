@@ -16,7 +16,7 @@ const Page = () => {
 
 const Footer = () => (
     <footer className="mx-auto mt-12 flex max-w-[1360px] flex-wrap justify-between gap-x-8 gap-y-3 border-t border-border px-4 py-6 text-xs text-muted lg:px-8">
-        <p className="max-w-2xl">FundX shows information, not investment advice. Past returns don't guarantee future results. Prices can be delayed.</p>
+        <p className="max-w-2xl">Suggestions are worked out by a computer from past data, and can be wrong. FundX is not registered with SEBI. Past returns don't guarantee future results. Prices can be delayed.</p>
         <nav aria-label="Legal" className="flex gap-5">
             {LEGAL.map(([label, path]) => <Link key={path} to={path} className="hover:text-text">{label}</Link>)}
         </nav>

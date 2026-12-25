@@ -6,6 +6,7 @@ import BackButton from '../components/BackButton';
 import { Columns, RangeBar } from '../components/charts/Bars';
 import PlanTester from '../components/PlanTester';
 import PriceChart from '../components/PriceChart';
+import { ShareRating } from '../components/Ratings';
 import { Avatar, Badge, Facts, LoadError, Masonry, Return, Section, Skeleton, Spinner, Tabs } from '../components/ui';
 import { useApi } from '../hooks/useApi';
 import { useTitle } from '../hooks/useTitle';
@@ -167,6 +168,7 @@ const StockDetails = () => {
                 </Section>
             </div>
 
+            {!isEtf && <ShareRating key={security.symbol} symbol={security.symbol} />}
             <Section title="Try a target and stop-loss" subtitle={`On ${security.name}'s own past daily prices`}>
                 <div className="px-4 pb-6 pt-1 lg:px-6"><PlanTester key={security.symbol} symbol={security.symbol} /></div>
             </Section>
