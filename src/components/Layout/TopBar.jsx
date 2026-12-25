@@ -4,7 +4,8 @@ import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { PAGES } from '../../utils/pages';
-import { Avatar } from '../ui';
+import SignInLink from '../SignInLink';
+import { Avatar, Skeleton } from '../ui';
 import News from './News';
 
 const MAIN = PAGES.slice(0, 7);
@@ -45,6 +46,20 @@ const AccountMenu = () => {
     );
 };
 
+/** The account menu, or a way to get one */
+const AccountArea = () => {
+    const { user, loading, connectionError, retry } = useAuth();
+    if (user) return <AccountMenu />;
+    if (loading) return <Skeleton className="ml-1 h-9 w-9" />;
+    if (connectionError) return <button onClick={retry} className="button-quiet ml-1 !px-3.5 !py-2">Reconnect</button>;
+    return (
+        <div className="ml-1 flex items-center gap-2">
+            <SignInLink className="button-quiet !px-3.5 !py-2">Sign in</SignInLink>
+            <SignInLink to="/signup" className="button-main !hidden !px-3.5 !py-2 sm:!inline-flex">Create account</SignInLink>
+        </div>
+    );
+};
+
 const TopBar = ({ onSearch }) => (
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1360px] items-center gap-3 px-4 lg:gap-6 lg:px-8">
@@ -67,7 +82,7 @@ const TopBar = ({ onSearch }) => (
                     <NavLink key={path} to={path} title={label} aria-label={label} className={({ isActive }) => `icon-button !hidden lg:!inline-flex ${isActive ? 'bg-fill !text-text' : ''}`}><Icon className="h-5 w-5" /></NavLink>
                 ))}
                 <News />
-                <AccountMenu />
+                <AccountArea />
             </div>
         </div>
     </header>

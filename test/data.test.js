@@ -2,6 +2,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCache } from '../lib/cache.js';
+import { listPages, toSitemap } from '../lib/sitemap.js';
 import { createFunds, findOverlap } from '../lib/funds.js';
 import { http } from '../lib/http.js';
 import { createIpos } from '../lib/ipo.js';
@@ -333,4 +334,32 @@ test('map tiles fill the space in proportion', () => {
     const tiles = squarify([{ value: 6 }, { value: 3 }, { value: 1 }], 200, 100);
     for (const tile of tiles) close((tile.width * tile.height) / 20000, tile.value / 10, 1e-9);
     assert.ok(tiles.every(t => t.x >= 0 && t.y >= 0 && t.x + t.width <= 200.001 && t.y + t.height <= 100.001));
+});
+
+test('Keeps only the price histories used most recently', async () => {
+    const cache = createCache();
+    let loads = 0;
+    const open = (key) => cache.get(key, 60 * 1000, async () => ++loads, { large: true });
+    await open('first');
+    await open('second');
+    for (let i = 0; i < 148; i++) await open(`other${i}`);
+    await open('first'); // Still there, and now the newest
+    assert.equal(loads, 150);
+    await open('one more'); // Pushes out the oldest, which is `second`
+    await open('first');
+    assert.equal(loads, 151);
+    await open('second');
+    assert.equal(loads, 152);
+});
+
+test('The sitemap lists what anyone can open, even when a source fails', async () => {
+    const paths = await listPages({
+        funds: { getCatalog: async () => ({ value: [{ code: '120828' }] }) },
+        market: { getStocks: async () => ({ value: [{ symbol: 'M&M' }] }), getEtfs: async () => { throw new Error('Not reachable'); } },
+        ipos: { getIpos: async () => ({ value: { ongoing: [{ id: 'a-ipo' }], upcoming: [], closed: [{ id: 'a-ipo' }] } }) }
+    });
+    assert.ok(paths.includes('/') && paths.includes('/fund/120828') && paths.includes('/stock/M%26M'));
+    assert.equal(paths.filter(path => path === '/ipo/a-ipo').length, 1);
+    assert.ok(!paths.some(path => /portfolio|watchlist|profile|payment/.test(path)));
+    assert.match(toSitemap('https://example.com', ['/a?b&c']), /<loc>https:\/\/example\.com\/a\?b&amp;c<\/loc>/);
 });

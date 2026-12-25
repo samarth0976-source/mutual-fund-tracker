@@ -5,9 +5,11 @@ import Heatmap from '../components/charts/Heatmap';
 import LineChart from '../components/charts/LineChart';
 import Sparkline from '../components/charts/Sparkline';
 import { Story } from '../components/Layout/News';
+import SignInLink from '../components/SignInLink';
 import { Avatar, Badge, LoadError, Return, Section, Skeleton, Tabs } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { useApi } from '../hooks/useApi';
+import { useTitle } from '../hooks/useTitle';
 import { formatCrore, formatDate, formatGain, formatMoney, formatNumber, formatPrice, formatShortMoney } from '../utils/format';
 
 const LARGE_COMPANY = 5000; // Crore rupees
@@ -70,6 +72,18 @@ const PortfolioCard = () => {
         </section>
     );
 };
+
+/** Takes the portfolio's place for people without an account */
+const Welcome = () => (
+    <section className="flex h-full min-h-[280px] flex-col justify-between gap-8 rounded-2xl bg-ink p-6 text-on-ink lg:p-8">
+        <div>
+            <h1 className="font-display text-3xl font-semibold leading-[1.1] tracking-tight lg:text-[2.6rem]">Know what you're buying before you buy it</h1>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed opacity-75">Say what you need and see which funds, shares and IPOs fit, how far they fell, and how often it really worked. Free, and you can look around without an account.</p>
+            <Link to="/finder" className="button mt-5 bg-on-ink text-ink hover:opacity-90"><Compass className="h-4 w-4" /> Find what fits me</Link>
+        </div>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-on-ink/20 pt-4 text-sm"><PieChart className="h-4 w-4 opacity-75" /> <span className="opacity-75">Already investing?</span> <SignInLink to="/signup" className="font-medium underline underline-offset-4">Create a free account to follow your own money</SignInLink></p>
+    </section>
+);
 
 const MarketPulse = () => {
     const { data, error, loading, reload } = useApi('/market/indices', { refreshMs: 60 * 1000 });
@@ -186,24 +200,26 @@ const IpoList = () => {
 };
 
 const Dashboard = () => {
-    const { user } = useAuth();
+    const { user, loading, connectionError } = useAuth();
+    const isVisitor = !user && !loading && !connectionError;
+    useTitle();
     const stocks = useApi('/market/stocks', { refreshMs: 5 * 60 * 1000 });
     const news = useApi('/news').data?.news;
     const largest = useMemo(() => (stocks.data?.stocks || []).slice(0, 60), [stocks.data]);
 
     return (
         <div className="space-y-5 lg:space-y-6">
-            <h1 className="font-display text-3xl font-semibold tracking-tight lg:text-4xl">{greeting()}, {user.username}</h1>
+            {!isVisitor && <h1 className="font-display text-3xl font-semibold tracking-tight lg:text-4xl">{greeting()}{user && `, ${user.username}`}</h1>}
 
             <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
-                <PortfolioCard />
+                {isVisitor ? <Welcome /> : <PortfolioCard />}
                 <MarketPulse />
             </div>
 
-            <Link to="/finder" className="card group flex items-center justify-between gap-4 p-5 transition hover:border-primary/60 lg:px-6">
+            {!isVisitor && <Link to="/finder" className="card group flex items-center justify-between gap-4 p-5 transition hover:border-primary/60 lg:px-6">
                 <span className="flex items-center gap-4"><span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Compass className="h-5 w-5" /></span><span><span className="block font-display text-lg font-semibold">Find what fits you</span><span className="text-sm text-muted">Three questions, then funds, ETFs, shares and IPOs matched to your answers, with how often it worked before</span></span></span>
                 <ArrowRight className="h-5 w-5 flex-shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
-            </Link>
+            </Link>}
 
             <nav aria-label="Fund collections" className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-6 lg:px-0">
                 {COLLECTIONS.map(({ label, query, icon: Icon }) => (

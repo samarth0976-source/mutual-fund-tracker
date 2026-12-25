@@ -62,7 +62,7 @@ const Market = () => {
     const navigate = useNavigate();
     const { data, error, loading, reload } = useApi('/funds');
     const [compared, setCompared] = useState([]);
-    useTitle('Mutual funds');
+    useTitle('Mutual funds', 'Compare every direct growth mutual fund in India by return, cost, rating and risk.');
     // What is being typed. The address updates slightly later, which would otherwise drop characters.
     const [draft, setDraft] = useState(null);
 

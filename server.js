@@ -16,6 +16,7 @@ import { createIpos } from './lib/ipo.js';
 import { createMarket } from './lib/market.js';
 import { createNews } from './lib/news.js';
 import { createCashfreeClient } from './lib/payments.js';
+import { listPages, toSitemap } from './lib/sitemap.js';
 import { createUserStore } from './lib/userStore.js';
 import { createAuth } from './routes/auth.js';
 import { createDataRoutes } from './routes/data.js';
@@ -113,11 +114,12 @@ const funds = createFunds(cache, market);
 const ipos = createIpos(cache);
 const finder = createFinder({ funds, market, ipos, Snapshot, FinderList, isReady: () => mongoose.connection.readyState === 1 });
 const ai = createAi({ cache, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-flash-latest' });
+const siteUrl = (env.FRONTEND_URL || 'https://mutual-fund-tracker-one.vercel.app').replace(/\/+$/, '');
 const cashfree = createCashfreeClient({
     appId: env.CASHFREE_APP_ID,
     secret: env.CASHFREE_SECRET,
     baseUrl: env.CASHFREE_BASE_URL || 'https://api.cashfree.com/pg',
-    returnUrlBase: (env.FRONTEND_URL || 'https://mutual-fund-tracker-one.vercel.app').replace(/\/+$/, '')
+    returnUrlBase: siteUrl
 });
 const userStore = createUserStore({
     User, userData: [Watchlist, ContactMessage, PortfolioEntry, TradePlan].filter(Boolean), usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
@@ -196,6 +198,12 @@ app.use('/api', createDataRoutes({
     funds, market, ipos, news: createNews(cache), ai, authenticate, requirePro
 }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found' }));
+
+// Tells search engines about every fund, share and IPO. The website passes requests for it on to here.
+app.get('/sitemap.xml', async (req, res) => {
+    const urls = await listPages({ funds, market, ipos });
+    res.type('application/xml').set('Cache-Control', 'public, max-age=3600, s-maxage=86400').send(toSitemap(siteUrl, urls));
+});
 
 // The built frontend, when it is hosted together with the backend
 app.use(express.static(path.join(ROOT, 'dist')));

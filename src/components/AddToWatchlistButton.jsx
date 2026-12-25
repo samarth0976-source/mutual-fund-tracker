@@ -3,9 +3,11 @@ import { Bookmark, Check, ChevronDown, Plus } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { useClickOutside } from '../hooks/useClickOutside';
 import { api } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import NameDialog from './NameDialog';
+import SignInLink from './SignInLink';
 
-const AddToWatchlistButton = ({ type, itemId, name }) => {
+const WatchlistMenu = ({ type, itemId, name }) => {
     const { data, error: loadError, loading, reload } = useApi('/watchlist');
     const [open, setOpen] = useState(false);
     const [creating, setCreating] = useState(false);
@@ -70,6 +72,11 @@ const AddToWatchlistButton = ({ type, itemId, name }) => {
             {creating && <NameDialog title="New watchlist" action="Create and add" onSave={create} onClose={() => setCreating(false)} />}
         </div>
     );
+};
+
+const AddToWatchlistButton = (props) => {
+    const { user } = useAuth();
+    return user ? <WatchlistMenu {...props} /> : <SignInLink className="button-quiet bg-surface"><Bookmark className="h-4 w-4 text-muted" /> Watchlist</SignInLink>;
 };
 
 export default AddToWatchlistButton;

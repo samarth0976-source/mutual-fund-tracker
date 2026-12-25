@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Mail, MapPin, Phone, Send } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import Field from '../components/Field';
 import { Alert } from '../components/ui';
 import { SUPPORT_EMAIL, SUPPORT_PHONE } from '../config';
+import SignInLink from '../components/SignInLink';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 
@@ -73,7 +73,7 @@ const Contact = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
                 <section className={`${card} lg:col-span-2`}>
                     {user ? <ContactForm key={user.id} user={user} /> : (
-                        <p className="text-sm text-muted">Please <Link to="/login" state={{ from: { pathname: '/contact' } }} className="text-primary hover:underline">sign in</Link> to send us a message.</p>
+                        <p className="text-sm text-muted">Please <SignInLink className="link">sign in</SignInLink> to send us a message.</p>
                     )}
                 </section>
                 <section className={`${card} h-fit space-y-4`}>

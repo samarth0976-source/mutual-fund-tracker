@@ -42,7 +42,7 @@ const Stocks = () => {
     const navigate = useNavigate();
     const { data, error, loading, reload } = useApi('/market/stocks', { refreshMs: 5 * 60 * 1000 });
     const [draft, setDraft] = useState(null);
-    useTitle('Stocks');
+    useTitle('Stocks', 'Indian shares with live prices, a market map, ready-made screens and key ratios.');
 
     const get = (name) => params.get(name) || '';
     const [query, sector, size, screen] = ['q', 'sector', 'size', 'screen'].map(get);

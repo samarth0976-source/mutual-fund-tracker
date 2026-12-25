@@ -1,12 +1,13 @@
 import { Suspense, useEffect, useState } from 'react';
+import { Clock } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { watchForSleep } from '../../services/api';
 import { LEGAL } from '../../utils/pages';
 import { Spinner } from '../ui';
 import BottomNav from './BottomNav';
 import SearchPalette from './SearchPalette';
 import Ticker from './Ticker';
-import TopBar, { Logo } from './TopBar';
+import TopBar from './TopBar';
 
 const Page = () => {
     const { pathname } = useLocation();
@@ -22,20 +23,19 @@ const Footer = () => (
     </footer>
 );
 
-/** Pages anyone can read, such as the terms. Signed-in visitors keep the normal menus. */
-const VisitorLayout = () => (
-    <div className="min-h-screen">
-        <header className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 lg:px-8">
-            <Logo />
-            <Link to="/login" className="button-main">Sign in</Link>
-        </header>
-        <main className="mx-auto max-w-5xl p-4 lg:p-8"><Page /></main>
-        <Footer />
-    </div>
-);
+/** Shown while the free server starts up after a quiet time */
+const WakingNotice = () => {
+    const [isAsleep, setIsAsleep] = useState(false);
+    useEffect(() => watchForSleep(setIsAsleep), []);
+    if (!isAsleep) return null;
+    return (
+        <p role="status" className="mb-5 flex items-center gap-3 rounded-2xl bg-primary/10 px-5 py-4 text-sm text-text">
+            <Clock className="h-4 w-4 flex-shrink-0 text-primary" /> The server is waking up. This can take up to a minute, and then everything appears by itself.
+        </p>
+    );
+};
 
 const AppLayout = () => {
-    const { user } = useAuth();
     const [searching, setSearching] = useState(false);
 
     useEffect(() => {
@@ -50,12 +50,11 @@ const AppLayout = () => {
         return () => document.removeEventListener('keydown', onKeyDown);
     }, []);
 
-    if (!user) return <VisitorLayout />;
     return (
         <div className="min-h-screen pb-20 lg:pb-0">
             <TopBar onSearch={() => setSearching(true)} />
             <Ticker />
-            <main className="mx-auto max-w-[1360px] px-4 pt-6 lg:px-8 lg:pt-8"><Page /></main>
+            <main className="mx-auto max-w-[1360px] px-4 pt-6 lg:px-8 lg:pt-8"><WakingNotice /><Page /></main>
             <Footer />
             <BottomNav />
             {searching && <SearchPalette onClose={() => setSearching(false)} />}

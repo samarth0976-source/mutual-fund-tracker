@@ -12,7 +12,7 @@ const TABS = [['funds', 'Funds & ETFs', Funds], ['shares', 'Shares', Shares], ['
 const Finder = () => {
     const [params, setParams] = useSearchParams();
     const [tab, , Page] = TABS.find(([value]) => value === params.get('for')) || TABS[0];
-    useTitle('Finder');
+    useTitle('Finder', 'Say how long you can invest and how big a fall you could stand. See which funds, ETFs, shares and IPOs fit, and how often the same choice worked since 2016.');
 
     return (
         <div className="space-y-6">

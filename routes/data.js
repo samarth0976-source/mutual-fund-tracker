@@ -116,7 +116,7 @@ export const createDataRoutes = ({ funds, market, ipos, news, ai, authenticate, 
         res.json({ ipo });
     });
 
-    router.get('/news', authenticate, async (req, res) => send(res, await news.getNews(), 'news'));
+    router.get('/news', async (req, res) => send(res, await news.getNews(), 'news'));
 
     // Each analysis costs money, so limit them per user
     const aiLimiter = rateLimit({
