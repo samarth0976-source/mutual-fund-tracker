@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { Avatar, Badge, LoadError, Return, Section, Skeleton } from '../../components/ui';
+import { Badge, LoadError, Return, Section, Skeleton } from '../../components/ui';
 import { useApi } from '../../hooks/useApi';
 import { formatDate, formatMoney, formatNumber, formatUpdated } from '../../utils/format';
 import { costOf, priceBand } from '../../utils/ipo';
+import { Verdict } from './parts';
 
 const levelName = ({ from, to }) => (to === null ? `Over ${from} times` : from === 0 ? `Under ${to} times` : `${from} to ${to} times`);
 
@@ -34,11 +35,11 @@ const Demand = ({ levels, listed }) => (
 );
 
 const IpoRow = ({ ipo, children }) => (
-    <li><Link to={`/ipo/${ipo.id}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 px-4 py-3.5 transition-colors hover:bg-fill lg:px-6">
-        <Avatar name={ipo.name} />
+    <li><Link to={`/ipo/${ipo.id}`} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 px-4 py-3.5 transition-colors hover:bg-fill lg:px-6">
         <span className="min-w-0"><span className="flex items-center gap-2"><span className="truncate text-sm font-medium text-text">{ipo.name}</span><Badge tone={ipo.type === 'SME' ? 'accent' : 'plain'}>{ipo.type}</Badge></span>
             <span className="block text-xs text-muted">{children}</span></span>
         <span className="text-right text-sm tabular-nums">{ipo.subscription ? <><span className="block font-semibold">{formatNumber(ipo.subscription)}x</span><span className="text-xs text-muted">subscribed</span></> : <><span className="block font-medium">{priceBand(ipo)}</span><span className="text-xs text-muted">a share</span></>}</span>
+        {ipo.verdict && <Verdict value={ipo.verdict} />}
     </Link></li>
 );
 
@@ -49,13 +50,14 @@ const Ipos = () => {
     if (!data) return error && !loading ? <section className="card"><LoadError error={error} onRetry={reload} /></section> : <><Skeleton className="h-80" /><Skeleton className="mt-5 h-48" /></>;
     return (
         <div className="space-y-6">
-            <Demand levels={data.levels} listed={data.listed} />
+            <p className="max-w-3xl text-sm leading-relaxed text-muted"><strong className="font-medium text-text">For selling on the first day.</strong> Apply means that at least 80% of recent IPOs with the same demand opened higher. Maybe means 60 to 80%, and Skip means less. Before bids come in, wait. For keeping an IPO longer, look at the company first, as at any share.</p>
             <Section title="Open now" subtitle={data.open.length ? 'Demand is clearest on the last afternoon, because large investors bid late' : null}>
                 {data.open.length ? <ul className="divide-y divide-border">{data.open.map(ipo => <IpoRow key={ipo.id} ipo={ipo}>{ipo.subscription ? describeDemand(ipo) : 'No bids counted yet'} • Closes {formatDate(ipo.closeDate)}</IpoRow>)}</ul>
                     : <p className="px-4 pb-6 text-sm text-muted lg:px-6">No IPOs are open right now.</p>}
             </Section>
             {data.upcoming.length > 0 && <Section title="Opening soon" subtitle="Nothing can be said about demand before bidding starts"><ul className="divide-y divide-border">{data.upcoming.map(ipo => <IpoRow key={ipo.id} ipo={ipo}>Opens {formatDate(ipo.openDate)} • From {formatMoney(costOf(ipo.minShares || ipo.lotSize, ipo))}</IpoRow>)}</ul></Section>}
-            {data.waiting.length > 0 && <Section title="Closed, not listed yet"><ul className="divide-y divide-border">{data.waiting.map(ipo => <IpoRow key={ipo.id} ipo={ipo}>{describeDemand(ipo)}{ipo.listingDate && ` • Lists ${formatDate(ipo.listingDate)}`}</IpoRow>)}</ul></Section>}
+            {data.waiting.length > 0 && <Section title="Closed, not listed yet" subtitle="Too late to apply. This is how others with the same demand opened."><ul className="divide-y divide-border">{data.waiting.map(ipo => <IpoRow key={ipo.id} ipo={ipo}>{describeDemand(ipo)}{ipo.listingDate && ` • Lists ${formatDate(ipo.listingDate)}`}</IpoRow>)}</ul></Section>}
+            <Demand levels={data.levels} listed={data.listed} />
             <p className="text-xs text-muted">Updated {formatUpdated(data.updatedAt)}.</p>
         </div>
     );

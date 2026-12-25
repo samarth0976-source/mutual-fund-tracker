@@ -126,9 +126,10 @@ for (const { name, mongoUri } of storages) {
         const getUser = async (user) => (await call('GET', '/api/auth/user', { token: user.token })).data.user;
 
         test('the finder only accepts real answers', async () => {
-            for (const query of ['funds', 'funds?horizon=long&fall=7&aim=growth', 'etfs?horizon=__proto__&fall=10&aim=steady', 'stocks?style=lucky']) {
+            for (const query of ['plan', 'plan?horizon=long&fall=7&aim=growth&amount=1000', 'plan?horizon=__proto__&fall=10&aim=steady&amount=1000', 'plan?horizon=long&fall=10&aim=steady&amount=1', 'plan?horizon=short&fall=10&aim=tax&amount=1000', 'shares?horizon=lucky']) {
                 assert.equal((await call('GET', `/api/finder/${query}`)).status, 400, query);
             }
+            assert.equal((await call('GET', '/api/finder/holdings')).status, 401);
         });
 
         test('a paid order activates Pro for 30 days', async () => {

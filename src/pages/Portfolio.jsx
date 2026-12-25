@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, FileUp, Lock, PieChart, Plus, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import Advice from '../components/Advice';
 import AddEntryDialog from '../components/AddEntryDialog';
 import ImportDialog from '../components/ImportDialog';
 import { BarList } from '../components/charts/Bars';
@@ -14,7 +15,7 @@ import { formatDate, formatGain, formatMoney, formatNumber, formatPrice, formatS
 import { todayInIndia } from '../utils/ipo';
 import { toast } from '../utils/toast';
 
-const TABS = [['holdings', 'Holdings'], ['spread', 'Spread'], ['xray', 'X-ray'], ['entries', 'Transactions']].map(([value, label]) => ({ value, label }));
+const TABS = [['holdings', 'Holdings'], ['advice', 'Advice'], ['spread', 'Spread'], ['xray', 'X-ray'], ['entries', 'Transactions']].map(([value, label]) => ({ value, label }));
 const GROUPS = [['category', 'Type'], ['subCategory', 'Category'], ['fundHouse', 'Fund house']].map(([value, label]) => ({ value, label }));
 const KIND_LABELS = { buy: 'Bought', sell: 'Sold', sip: 'SIP', payout: 'Dividend' };
 const ENTRIES_SHOWN = 100;
@@ -209,7 +210,7 @@ const Portfolio = () => {
     const { data, error, loading, reload } = useApi('/portfolio');
     const [adding, setAdding] = useState(false);
     const [importing, setImporting] = useState(() => params.has('import'));
-    const [tab, setTab] = useState('holdings');
+    const [tab, setTab] = useState(() => (TABS.some(({ value }) => value === params.get('tab')) ? params.get('tab') : 'holdings'));
     useTitle('Portfolio');
 
     const close = () => {
@@ -248,7 +249,7 @@ const Portfolio = () => {
                     <div key={tab} className="page-enter">
                         {tab === 'entries' ? <Entries entries={data.entries} onChanged={reload} />
                             : !data.holdings.length ? <p className="py-10 text-center text-sm text-muted">You don't hold anything at the moment.</p>
-                                : tab === 'holdings' ? <Holdings holdings={data.holdings} total={total} />
+                                : tab === 'advice' ? <Advice /> : tab === 'holdings' ? <Holdings holdings={data.holdings} total={total} />
                                     : tab === 'spread' ? <Spread holdings={data.holdings} total={total} /> : <Xray />}
                     </div>
                 </>

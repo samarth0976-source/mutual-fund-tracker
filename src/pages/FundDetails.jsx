@@ -7,6 +7,7 @@ import BackButton from '../components/BackButton';
 import { BarList } from '../components/charts/Bars';
 import LineChart from '../components/charts/LineChart';
 import PriceChart from '../components/PriceChart';
+import { FundRating } from '../components/Ratings';
 import TimeMachine from '../components/TimeMachine';
 import { Avatar, Badge, Facts, LoadError, Masonry, PageTabs, Return, RiskMeter, Section, Skeleton, Spinner, Stars, Stat, Tabs } from '../components/ui';
 import { useApi } from '../hooks/useApi';
@@ -259,6 +260,7 @@ const FundDetails = () => {
                 </div>
             </div>
 
+            <FundRating key={fund.code} code={fund.code} />
             <PageTabs label="About this fund" options={TABS} value={tab} onChange={setTab} />
             <div key={tab} className="page-enter">
                 {tab === 'overview' && <Overview fund={fund} />}

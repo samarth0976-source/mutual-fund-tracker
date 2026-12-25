@@ -79,7 +79,7 @@ const Welcome = () => (
         <div>
             <h1 className="font-display text-3xl font-semibold leading-[1.1] tracking-tight lg:text-[2.6rem]">Know what you're buying before you buy it</h1>
             <p className="mt-3 max-w-lg text-sm leading-relaxed opacity-75">Say what you need and see which funds, shares and IPOs fit, how far they fell, and how often it really worked. Free, and you can look around without an account.</p>
-            <Link to="/finder" className="button mt-5 bg-on-ink text-ink hover:opacity-90"><Compass className="h-4 w-4" /> Find what fits me</Link>
+            <Link to="/finder" className="button mt-5 bg-on-ink text-ink hover:opacity-90"><Compass className="h-4 w-4" /> Show me what to buy</Link>
         </div>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-on-ink/20 pt-4 text-sm"><PieChart className="h-4 w-4 opacity-75" /> <span className="opacity-75">Already investing?</span> <SignInLink to="/signup" className="font-medium underline underline-offset-4">Create a free account to follow your own money</SignInLink></p>
     </section>
@@ -217,7 +217,7 @@ const Dashboard = () => {
             </div>
 
             {!isVisitor && <Link to="/finder" className="card group flex items-center justify-between gap-4 p-5 transition hover:border-primary/60 lg:px-6">
-                <span className="flex items-center gap-4"><span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Compass className="h-5 w-5" /></span><span><span className="block font-display text-lg font-semibold">Find what fits you</span><span className="text-sm text-muted">Three questions, then funds, ETFs, shares and IPOs matched to your answers, with how often it worked before</span></span></span>
+                <span className="flex items-center gap-4"><span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Compass className="h-5 w-5" /></span><span><span className="block font-display text-lg font-semibold">What to buy</span><span className="text-sm text-muted">A plan with exact amounts for your needs, the best ranked funds, and shares rated Buy, Hold or Avoid</span></span></span>
                 <ArrowRight className="h-5 w-5 flex-shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
             </Link>}
 

@@ -5,7 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { LEGAL, PAGES } from '../../utils/pages';
 import { Modal } from '../ui';
 
-const TABS = [['/', 'Home', Home], ['/finder', 'Finder', Compass], ['/market', 'Funds', Layers], ['/portfolio', 'Portfolio', PieChart]];
+const TABS = [['/', 'Home', Home], ['/finder', 'Buy', Compass], ['/market', 'Funds', Layers], ['/portfolio', 'Portfolio', PieChart]];
 const MORE = PAGES.filter(page => !TABS.some(([path]) => path === page.path));
 
 /** The menu on phones */

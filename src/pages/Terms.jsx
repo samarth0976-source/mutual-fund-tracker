@@ -64,7 +64,7 @@ const Terms = () => {
                                 The materials on Mutual Fund Tracker are provided on an 'as is' basis. We make no warranties, expressed or implied, and hereby disclaim and negate all other warranties including, without limitation, implied warranties or conditions of merchantability, fitness for a particular purpose, or non-infringement of intellectual property.
                             </p>
                             <p>
-                                We do not provide financial advice. All information displayed is for informational purposes only. Always consult with a qualified financial advisor before making investment decisions.
+                                Our ratings, rankings and plans are worked out by a computer from past prices and company results. They don't consider your whole situation, can be wrong, and are not personal advice from a registered adviser. FundX is not registered with SEBI. You decide what to buy or sell, and you carry the risk. Always consult with a qualified financial advisor before making investment decisions.
                             </p>
                         </div>
                     </section>

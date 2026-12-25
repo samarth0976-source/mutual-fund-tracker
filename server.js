@@ -12,6 +12,7 @@ import { createAi } from './lib/ai.js';
 import { createCache } from './lib/cache.js';
 import { createFunds } from './lib/funds.js';
 import { createFinder } from './lib/finder.js';
+import { createHoldings } from './lib/holdings.js';
 import { createIpos } from './lib/ipo.js';
 import { createMarket } from './lib/market.js';
 import { createNews } from './lib/news.js';
@@ -112,7 +113,8 @@ const cache = createCache(redis);
 const market = createMarket(cache);
 const funds = createFunds(cache, market);
 const ipos = createIpos(cache);
-const finder = createFinder({ funds, market, ipos, Snapshot, FinderList, isReady: () => mongoose.connection.readyState === 1 });
+const holdings = createHoldings({ PortfolioEntry, funds, market });
+const finder = createFinder({ funds, market, ipos, holdings, Snapshot, FinderList, isReady: () => mongoose.connection.readyState === 1 });
 const ai = createAi({ cache, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-flash-latest' });
 const siteUrl = (env.FRONTEND_URL || 'https://mutual-fund-tracker-one.vercel.app').replace(/\/+$/, '');
 const cashfree = createCashfreeClient({
@@ -152,7 +154,7 @@ app.get('/api/status', async (req, res) => {
 
 app.use('/api/auth', requireDatabase, authRoutes);
 app.use('/api/watchlist', requireDatabase, createWatchlistRoutes({ Watchlist, authenticate }));
-app.use('/api/portfolio', requireDatabase, createPortfolioRoutes({ PortfolioEntry, funds, market, authenticate, requirePro }));
+app.use('/api/portfolio', requireDatabase, createPortfolioRoutes({ PortfolioEntry, holdings, funds, authenticate, requirePro }));
 app.use('/api/payment', requireDatabase, createPaymentRoutes({ cashfree, userStore, authenticate }));
 
 app.post('/api/contact', requireDatabase, authenticate, async (req, res) => {

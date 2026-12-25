@@ -5,8 +5,9 @@ Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in th
 - **Portfolio:** SIPs, purchases and sales with live value, XIRR and a comparison with the NIFTY 50. Mutual funds can be
   imported from a CAMS or KFintech statement (CAS), which is read in the browser and never uploaded. SIP payments and share
   splits are filled in from real prices. Pro adds an X-ray of the companies, costs and overlap inside your funds.
-- **Finder:** funds, ETFs, shares and IPOs matched to someone's time, risk and aim, with how often the same rule worked
-  in the past, a target and stop-loss tester, and a public track record of what it showed.
+- **What to buy:** a plan with exact amounts for someone's time, risk and aim, that takes their portfolio into account. Funds
+  ranked within their type, 500 shares rated Buy, Hold or Avoid with a target and stop-loss, and a verdict on open IPOs.
+  Every rule was tested on years it hadn't seen, and what it suggests is recorded every week for everyone to check.
 - **Funds:** filters, charts, risk ratios, rolling and monthly returns, holdings, and up to four funds side by side.
 - **Stocks and ETFs:** market map, ready-made screens, key ratios, results, shareholding and similar companies.
 - **IPOs:** dates, price band, smallest amount, results, strengths and risks.
@@ -54,6 +55,20 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
 `GET /api/status` on the backend shows which parts are set up. `/sitemap.xml` lists every public page for search engines.
 `vercel.json` passes it on to the backend, so change the address there and in `public/robots.txt` if yours is different.
 
+## Train the suggestions again
+
+Once or twice a year, with Python 3.12 or newer and `pip install numpy pandas lightgbm`:
+
+```bash
+node research/download-shares.mjs data
+python research/train-shares.py data lib/models/shares.json last-week.json
+node research/check-score.mjs data last-week.json
+python research/mixes.py lib/models/mixes.json
+```
+
+The third command checks that the app gives the same answers as the training script. Read the printed results before you
+publish a new model: Buy should have done better than Avoid in both periods.
+
 ## How it is organised
 
 | Folder | Contents |
@@ -62,7 +77,7 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
 | `routes/` | Accounts, portfolio, watchlists, payments and market data endpoints |
 | `lib/` | Data sources, cache, portfolio calculations, account storage, payments, AI |
 | `models/` | MongoDB collections |
-| `research/` | Scripts that tested the finder's rules on past prices. Their results are in `lib/evidence.js` |
+| `research/` | Scripts that train and test what the app suggests. They write `lib/models/`, and `lib/evidence.js` by hand |
 | `src/` | Website (React) |
 | `test/` | Automated tests |
 

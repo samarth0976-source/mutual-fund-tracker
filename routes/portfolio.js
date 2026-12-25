@@ -1,7 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { mapLimit } from '../lib/http.js';
-import { buildPortfolio, buildXray, mergeStatement, pointFrom, summarize, toSeconds, toTrades } from '../lib/portfolio.js';
+import { buildXray, mergeStatement, pointFrom, summarize, toSeconds, toTrades } from '../lib/portfolio.js';
 
 const MAX_ENTRIES = 10000;
 const MAX_SCHEMES = 300;
@@ -18,7 +18,8 @@ const isPositive = (value) => typeof value === 'number' && value > 0 && value < 
 
 class InvalidEntry extends Error { }
 
-export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authenticate, requirePro }) => {
+export const createPortfolioRoutes = ({ PortfolioEntry, holdings, funds, authenticate, requirePro }) => {
+    const { loadItem, findEntries, load } = holdings;
     const router = express.Router();
 
     router.use((req, res, next) => {
@@ -26,69 +27,8 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
         res.status(503).json({ error: 'The portfolio needs a MongoDB database' });
     }, authenticate);
 
-    /** Prices and details for one investment. Null if it can't be found. */
-    const loadItem = async (type, itemId) => {
-        if (type === 'mf') {
-            const [fund, navs] = await Promise.all([funds.getDetails(itemId), funds.getNavs(itemId)]);
-            if (!fund || !navs) return null;
-            return {
-                name: fund.name,
-                prices: navs.history,
-                splits: [],
-                quote: { price: fund.nav, changePercent: fund.return1d },
-                info: {
-                    category: fund.category, subCategory: fund.subCategory, fundHouse: fund.fundHouse,
-                    expenseRatio: fund.expenseRatio, risk: fund.risk
-                },
-                details: fund
-            };
-        }
-        const security = await market.findSecurity(itemId);
-        if (!security || security.symbol !== itemId || security.type !== type) return null;
-        const { prices, splits } = await market.getHistory(security);
-        return {
-            name: security.name,
-            prices: prices.map(({ time, close }) => ({ time, value: close })),
-            splits,
-            quote: security,
-            info: type === 'etf'
-                ? { category: 'ETF', subCategory: security.focus || security.assetClass, expenseRatio: security.expenseRatio }
-                : { category: 'Stock', subCategory: security.sector }
-        };
-    };
-
-    const loadPositions = async (entries) => {
-        const groups = Map.groupBy(entries, entry => `${entry.type}:${entry.itemId}`);
-        const unavailable = [];
-        const positions = await mapLimit([...groups.values()], 8, async (group) => {
-            const { type, itemId, name } = group[0];
-            const item = await loadItem(type, itemId).catch(error => {
-                console.warn(`Portfolio item ${type} ${itemId} unavailable:`, error.message);
-                return null;
-            });
-            if (!item) {
-                unavailable.push(name);
-                return null;
-            }
-            return { ...item, type, itemId, entries: group };
-        });
-        return { positions: positions.filter(Boolean), unavailable };
-    };
-
-    const findEntries = (req, filter = {}) => PortfolioEntry.find({ userId: String(req.user.id), ...filter }).sort({ date: -1, createdAt: -1 }).lean();
-
-    const load = async (req) => {
-        // Leave out the notes on units that statements started with, where nothing is missing
-        const entries = (await findEntries(req)).filter(entry => !entry.opening || entry.units);
-        const [{ positions, unavailable }, benchmark] = await Promise.all([
-            loadPositions(entries),
-            entries.length ? market.getBenchmark().then(b => b.value, () => []) : []
-        ]);
-        return { entries, positions, unavailable, portfolio: buildPortfolio(positions, benchmark) };
-    };
-
     router.get('/', async (req, res) => {
-        const { entries, unavailable, portfolio } = await load(req);
+        const { entries, unavailable, portfolio } = await load(req.user.id);
         res.json({
             ...portfolio,
             // Left out of the totals because their prices couldn't be loaded
@@ -99,7 +39,7 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
     });
 
     router.get('/xray', requirePro, async (req, res) => {
-        const { positions, portfolio } = await load(req);
+        const { positions, portfolio } = await load(req.user.id);
         const details = new Map(positions.filter(p => p.details).map(p => [p.itemId, p.details]));
         const largest = portfolio.holdings.filter(h => h.type === 'mf').slice(0, 6).map(h => h.itemId);
         res.json({
@@ -147,7 +87,7 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
             const { item, entry } = await readEntry(req.body);
             if (await PortfolioEntry.countDocuments({ userId }) >= MAX_ENTRIES) throw new InvalidEntry(`You can save up to ${MAX_ENTRIES} entries`);
             if (entry.kind === 'sell') {
-                const existing = await findEntries(req, { type: entry.type, itemId: entry.itemId });
+                const existing = await findEntries(req.user.id, { type: entry.type, itemId: entry.itemId });
                 if (isOversold([...existing, entry], item)) throw new InvalidEntry("You can't sell more than you held on that date");
             }
             const saved = await PortfolioEntry.create({ ...entry, userId });
@@ -164,7 +104,7 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
         if (!entry) return res.status(404).json({ error: 'Entry not found' });
 
         if (entry.kind !== 'sell' && entry.kind !== 'payout') {
-            const others = await findEntries(req, { type: entry.type, itemId: entry.itemId, _id: { $ne: entry._id } });
+            const others = await findEntries(req.user.id, { type: entry.type, itemId: entry.itemId, _id: { $ne: entry._id } });
             if (others.some(other => other.kind === 'sell')) {
                 const item = await loadItem(entry.type, entry.itemId);
                 if (item && isOversold(others, item)) {
@@ -224,7 +164,7 @@ export const createPortfolioRoutes = ({ PortfolioEntry, funds, market, authentic
             const [sources, codes] = [new Set(read.map(scheme => scheme.base.source)), new Set(read.map(scheme => scheme.base.itemId))];
             if (sources.size !== read.length) throw new InvalidEntry('The statement lists a fund twice');
 
-            const existing = await findEntries(req);
+            const existing = await findEntries(req.user.id);
             const add = read.flatMap(({ base, ...scheme }) => {
                 const saved = existing.filter(entry => entry.source === base.source);
                 return mergeStatement(scheme, saved, { from, to })
