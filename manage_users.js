@@ -2,8 +2,11 @@ import 'dotenv/config';
 import mongoose from 'mongoose';
 import readline from 'readline';
 import bcrypt from 'bcrypt';
+import Alert from './models/Alert.js';
+import AlertSetting from './models/AlertSetting.js';
 import ContactMessage from './models/ContactMessage.js';
 import PortfolioEntry from './models/PortfolioEntry.js';
+import PushDevice from './models/PushDevice.js';
 import TradePlan from './models/TradePlan.js';
 import User from './models/User.js';
 import Watchlist from './models/Watchlist.js';
@@ -102,7 +105,7 @@ const deleteUser = async () => {
 
     if (confirm.toLowerCase() === 'yes') {
         const user = await User.findOne({ email });
-        if (user && await createUserStore({ User, userData: [Watchlist, PortfolioEntry, TradePlan, ContactMessage] }).deleteAccount(user.id)) {
+        if (user && await createUserStore({ User, userData: [Watchlist, PortfolioEntry, TradePlan, ContactMessage, Alert, AlertSetting, PushDevice] }).deleteAccount(user.id)) {
             console.log(`🗑️  User ${email} deleted.`);
         } else {
             console.log("❌ User not found.");

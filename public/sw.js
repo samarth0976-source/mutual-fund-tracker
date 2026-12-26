@@ -1,5 +1,5 @@
 // Lets the installed app open offline. Market data always comes from the network.
-const CACHE = 'fundx-v4';
+const CACHE = 'fundx-v5';
 
 self.addEventListener('install', (event) => {
     event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(['/', '/icons/icon-192.png'])));
@@ -40,4 +40,35 @@ self.addEventListener('fetch', (event) => {
     } else {
         event.respondWith(fetchAndStore(request).catch(async () => await caches.match(request) || Response.error()));
     }
+});
+
+// ===== Alerts =====
+
+self.addEventListener('push', (event) => {
+    let alert = {};
+    try {
+        alert = event.data.json();
+    } catch {
+        // Browsers require showing something for every message
+    }
+    event.waitUntil(self.registration.showNotification(alert.title || 'FundX', {
+        body: alert.text || 'Open FundX to see what happened.',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-96.png',
+        tag: alert.key, // The same alert replaces itself
+        data: { path: alert.path || '/' }
+    }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const url = new URL(event.notification.data?.path || '/', location.origin);
+    // Only ever open our own pages
+    const target = url.origin === location.origin ? url.href : location.origin;
+    event.waitUntil((async () => {
+        const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        if (!open) return self.clients.openWindow(target);
+        await open.focus().catch(() => {}); // Not always allowed, and the page matters more
+        return open.navigate(target).catch(() => self.clients.openWindow(target));
+    })());
 });

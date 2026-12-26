@@ -1,6 +1,9 @@
-import { Download, Monitor, Moon, Shield, Sun, User } from 'lucide-react';
+import { Bell, Download, Monitor, Moon, Shield, Sun, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import AlertSettings from '../components/AlertSettings';
+import SignInLink from '../components/SignInLink';
 import { PageTitle } from '../components/ui';
+import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import { useTitle } from '../hooks/useTitle';
@@ -16,6 +19,7 @@ const Row = ({ icon: Icon, title, children }) => (
 
 const Settings = () => {
     const { choice, setChoice } = useTheme();
+    const { user } = useAuth();
     const install = useInstallPrompt();
     useTitle('Settings');
 
@@ -31,6 +35,9 @@ const Settings = () => {
                         </button>
                     ))}
                 </div>
+            </Row>
+            <Row icon={Bell} title="Alerts">
+                {user ? <AlertSettings /> : <p className="text-sm text-muted"><SignInLink className="link">Sign in</SignInLink> to hear when a target is reached, something you own is rated Avoid, or an IPO becomes Apply.</p>}
             </Row>
             {install && (
                 <Row icon={Download} title="Install">

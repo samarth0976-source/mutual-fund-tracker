@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint src lib routes models test server.js manage_users.js public/sw.js vite.config.js",
+    "lint": "eslint src api lib routes models test server.js manage_users.js public/sw.js vite.config.js",
     "preview": "vite preview",
     "start": "node server.js",
     "test": "node --test test/*.test.js"
@@ -27,7 +27,8 @@
     "mongoose": "^9.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.9.6"
+    "react-router-dom": "^7.9.6",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

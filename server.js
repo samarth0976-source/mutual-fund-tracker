@@ -9,6 +9,7 @@ import mongoose from 'mongoose';
 import { Redis } from '@upstash/redis';
 
 import { createAi } from './lib/ai.js';
+import { createAlerts } from './lib/alerts.js';
 import { createCache } from './lib/cache.js';
 import { createFunds } from './lib/funds.js';
 import { createFinder } from './lib/finder.js';
@@ -17,8 +18,10 @@ import { createIpos } from './lib/ipo.js';
 import { createMarket } from './lib/market.js';
 import { createNews } from './lib/news.js';
 import { createCashfreeClient } from './lib/payments.js';
+import { createKeys, createPush } from './lib/push.js';
 import { listPages, toSitemap } from './lib/sitemap.js';
 import { createUserStore } from './lib/userStore.js';
+import { createAlertRoutes } from './routes/alerts.js';
 import { createAuth } from './routes/auth.js';
 import { createDataRoutes } from './routes/data.js';
 import { createPaymentRoutes } from './routes/payments.js';
@@ -39,6 +42,9 @@ let PortfolioEntry = null;
 let TradePlan = null;
 let Snapshot = null;
 let FinderList = null;
+let Alert = null;
+let AlertSetting = null;
+let PushDevice = null;
 
 if (useMongo) {
     // Fail quickly while disconnected instead of leaving requests waiting
@@ -47,16 +53,17 @@ if (useMongo) {
     mongoose.set('autoIndex', false);
     mongoose.set('autoCreate', false);
 
-    [User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, Snapshot, FinderList] = (await Promise.all([
+    [User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, Snapshot, FinderList, Alert, AlertSetting, PushDevice] = (await Promise.all([
         import('./models/User.js'), import('./models/Watchlist.js'), import('./models/ContactMessage.js'), import('./models/PortfolioEntry.js'),
-        import('./models/TradePlan.js'), import('./models/Snapshot.js'), import('./models/FinderList.js')
+        import('./models/TradePlan.js'), import('./models/Snapshot.js'), import('./models/FinderList.js'),
+        import('./models/Alert.js'), import('./models/AlertSetting.js'), import('./models/PushDevice.js')
     ])).map(module => module.default);
 
     const connect = async () => {
         try {
             await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
             console.log('✅ Connected to MongoDB');
-            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, FinderList].map(model => model.createIndexes()))
+            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, FinderList, Alert, AlertSetting, PushDevice].map(model => model.createIndexes()))
                 .catch(error => console.error('Could not build indexes:', error.message));
         } catch (error) {
             console.error('❌ MongoDB connection failed, retrying in 30 seconds:', error.message);
@@ -68,8 +75,9 @@ if (useMongo) {
     console.log('ℹ️  No MONGODB_URI: accounts are kept in users.json and watchlists are off');
 }
 
+const isConnected = () => mongoose.connection.readyState === 1;
 const requireDatabase = (req, res, next) => {
-    if (!useMongo || mongoose.connection.readyState === 1) return next();
+    if (!useMongo || isConnected()) return next();
     res.status(503).json({ error: 'Accounts are temporarily unavailable. Please try again in a minute.' });
 };
 
@@ -85,20 +93,21 @@ if (!jwtSecret && !useMongo) {
     process.exit(1);
 }
 
+/** A secret that is made once and then kept in the database */
+const readOrCreate = async (name, create) => {
+    const settings = mongoose.connection.collection('settings');
+    try {
+        await settings.updateOne({ _id: name }, { $setOnInsert: { value: create() } }, { upsert: true });
+    } catch (error) {
+        if (error.code !== 11000) throw error; // 11000: another request created it first
+    }
+    return (await settings.findOne({ _id: name })).value;
+};
+
 /** JWT_SECRET, or if it isn't set, a random key created once and kept in the database. */
 const getJwtSecret = async () => {
     if (!jwtSecret) {
-        const settings = mongoose.connection.collection('settings');
-        try {
-            await settings.updateOne(
-                { _id: 'jwtSecret' },
-                { $setOnInsert: { value: crypto.randomBytes(48).toString('hex') } },
-                { upsert: true }
-            );
-        } catch (error) {
-            if (error.code !== 11000) throw error; // 11000: another request created it first
-        }
-        jwtSecret = (await settings.findOne({ _id: 'jwtSecret' })).value;
+        jwtSecret = await readOrCreate('jwtSecret', () => crypto.randomBytes(48).toString('hex'));
         console.warn('⚠️  JWT_SECRET is not set: using a private key stored in the database');
     }
     return jwtSecret;
@@ -114,17 +123,24 @@ const market = createMarket(cache);
 const funds = createFunds(cache, market);
 const ipos = createIpos(cache);
 const holdings = createHoldings({ PortfolioEntry, funds, market });
-const finder = createFinder({ funds, market, ipos, holdings, Snapshot, FinderList, isReady: () => mongoose.connection.readyState === 1 });
+const finder = createFinder({ funds, market, ipos, holdings, Snapshot, FinderList, isReady: isConnected });
 const ai = createAi({ cache, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-flash-latest' });
-const siteUrl = (env.FRONTEND_URL || 'https://mutual-fund-tracker-one.vercel.app').replace(/\/+$/, '');
+const DEFAULT_SITE = 'https://mutual-fund-tracker-one.vercel.app';
+const siteUrl = (env.FRONTEND_URL || DEFAULT_SITE).replace(/\/+$/, '');
 const cashfree = createCashfreeClient({
     appId: env.CASHFREE_APP_ID,
     secret: env.CASHFREE_SECRET,
     baseUrl: env.CASHFREE_BASE_URL || 'https://api.cashfree.com/pg',
     returnUrlBase: siteUrl
 });
+// Push services know our notifications by this pair of keys, so it must never change
+let pushKeys = null;
+const getPushKeys = async () => (pushKeys ??= await readOrCreate('pushKeys', createKeys));
+const alertModels = useMongo ? { Alert, AlertSetting, PushDevice, TradePlan, Watchlist, PortfolioEntry, Snapshot, User } : null;
+const push = createPush({ PushDevice, getKeys: getPushKeys, subject: siteUrl.startsWith('https:') ? siteUrl : DEFAULT_SITE, proxy: env.HTTPS_PROXY });
+const alerts = alertModels && createAlerts({ models: alertModels, finder, market, holdings, push, isReady: isConnected });
 const userStore = createUserStore({
-    User, userData: [Watchlist, ContactMessage, PortfolioEntry, TradePlan].filter(Boolean), usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
+    User, userData: [Watchlist, ContactMessage, PortfolioEntry, TradePlan, Alert, AlertSetting, PushDevice].filter(Boolean), usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
 });
 const { router: authRoutes, authenticate, requirePro } = createAuth({ User, userStore, getJwtSecret });
 
@@ -144,9 +160,8 @@ app.use(express.json({ limit: '50kb' }));
 app.get('/health', (req, res) => res.send('OK'));
 
 app.get('/api/status', async (req, res) => {
-    const connected = mongoose.connection.readyState === 1;
     res.json({
-        accounts: useMongo ? (connected ? 'mongodb' : 'unavailable') : 'file',
+        accounts: useMongo ? (isConnected() ? 'mongodb' : 'unavailable') : 'file',
         payments: cashfree.isConfigured,
         ai: await ai.isAvailable().catch(() => false)
     });
@@ -156,6 +171,8 @@ app.use('/api/auth', requireDatabase, authRoutes);
 app.use('/api/watchlist', requireDatabase, createWatchlistRoutes({ Watchlist, authenticate }));
 app.use('/api/portfolio', requireDatabase, createPortfolioRoutes({ PortfolioEntry, holdings, funds, authenticate, requirePro }));
 app.use('/api/payment', requireDatabase, createPaymentRoutes({ cashfree, userStore, authenticate }));
+
+app.use('/api/alerts', requireDatabase, createAlertRoutes({ alerts, push, models: alertModels, authenticate }));
 
 app.post('/api/contact', requireDatabase, authenticate, async (req, res) => {
     if (!ContactMessage) return res.status(503).json({ error: 'The contact form is not available right now' });
@@ -223,11 +240,14 @@ app.use((error, req, res, next) => {
         return res.status(error.status).json({ error: error.expose ? error.message : 'Bad request' });
     }
     console.error(`${req.method} ${req.path} failed:`, error.message);
-    const upstream = error.isAxiosError || !req.path.match(/^\/api\/(auth|watchlist|payment|contact)/);
+    const upstream = error.isAxiosError || !req.path.match(/^\/api\/(auth|watchlist|payment|contact|alerts)/);
     res.status(upstream ? 502 : 500).json({
         error: upstream ? 'This data is temporarily unavailable. Please try again.' : 'Something went wrong'
     });
 });
+
+// While the server is awake. Vercel wakes it twice a day for the rest.
+if (alerts) setInterval(() => alerts.check().catch(error => console.error('Alerts failed:', error.message)), 15 * 60 * 1000).unref();
 
 const port = env.PORT || 3001;
 app.listen(port, () => console.log(`Server running on port ${port}`));

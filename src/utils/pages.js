@@ -13,7 +13,7 @@ export const PAGES = [
     { path: '/watchlist', label: 'Watchlist', icon: Bookmark, terms: 'saved' },
     { path: '/compare', label: 'Compare funds', icon: GitCompareArrows, terms: 'versus overlap' },
     { path: '/profile', label: 'Profile', icon: User, terms: 'account password subscription' },
-    { path: '/settings', label: 'Settings', icon: Settings, terms: 'theme dark light install' }
+    { path: '/settings', label: 'Settings', icon: Settings, terms: 'theme dark light install alerts notifications' }
 ];
 
 export const LEGAL = [['Contact', '/contact'], ['Terms', '/terms'], ['Refunds', '/refunds'], ['Privacy', '/privacy']];

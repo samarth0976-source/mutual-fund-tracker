@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { PAGES } from '../../utils/pages';
 import SignInLink from '../SignInLink';
+import { turnOff } from '../../utils/push';
 import { Avatar, Skeleton } from '../ui';
 import News from './News';
 
@@ -22,6 +23,10 @@ const AccountMenu = () => {
     const { user, logout } = useAuth();
     const [open, setOpen] = useState(false);
     const ref = useClickOutside(() => setOpen(false));
+    const leave = async () => {
+        await turnOff().catch(() => {}); // The next person here shouldn't get this one's alerts
+        logout();
+    };
     const item = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-text transition-colors hover:bg-fill';
 
     return (
@@ -39,7 +44,7 @@ const AccountMenu = () => {
                     <Link to="/profile" className={item}><User className="h-4 w-4 text-muted" /> My profile</Link>
                     <Link to="/settings" className={item}><Settings className="h-4 w-4 text-muted" /> Settings</Link>
                     {!user.isPro && <Link to="/payment" className={item}><Sparkles className="h-4 w-4 text-warning" /> Upgrade to Pro</Link>}
-                    <button onClick={logout} className={`${item} !text-danger`}><LogOut className="h-4 w-4" /> Log out</button>
+                    <button onClick={leave} className={`${item} !text-danger`}><LogOut className="h-4 w-4" /> Log out</button>
                 </div>
             )}
         </div>

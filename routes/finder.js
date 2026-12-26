@@ -1,12 +1,11 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { NEEDS, SHARE_HORIZONS } from '../lib/finder.js';
-import { checkPlan } from '../lib/plans.js';
+import { checkPlan, dayInIndia, readPrices } from '../lib/plans.js';
 
 const MAX_PLANS = 100;
 const MIN_AMOUNT = 500;
 const MAX_AMOUNT = 1e9;
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 export const createFinderRoutes = ({ finder, market, TradePlan, authenticate }) => {
     const router = express.Router();
@@ -47,17 +46,9 @@ export const createFinderRoutes = ({ finder, market, TradePlan, authenticate }) 
     router.get('/finder/ipos', async (req, res) => res.json(await finder.findIpos()));
     router.get('/finder/record', async (req, res) => res.json(await finder.getRecord()));
 
-    /** A share or ETF by its exact symbol, with daily prices. Null if there are none. */
-    const loadCandles = async (symbol) => {
-        const security = typeof symbol === 'string' && symbol ? await market.findSecurity(symbol.slice(0, 50)) : null;
-        if (!security || security.symbol !== symbol) return null;
-        const { candles, splits } = await market.getCandles(security);
-        return candles.length ? { security, candles, splits } : null;
-    };
-
     // Daily [seconds, open, high, low, close], to try targets and stop-losses on
     router.get('/market/candles', async (req, res) => {
-        const found = await loadCandles(req.query.symbol);
+        const found = await readPrices(market, req.query.symbol);
         if (!found) return res.status(404).json({ error: 'Daily prices are not available for this' });
         const round = (value) => Math.round(value * 100) / 100;
         res.json({ price: found.security.price, candles: found.candles.map(([time, ...prices]) => [time, ...prices.map(round)]) });
@@ -72,10 +63,10 @@ export const createFinderRoutes = ({ finder, market, TradePlan, authenticate }) 
         const plans = await TradePlan.find({ userId: String(req.user.id) }).sort({ createdAt: -1 }).lean();
         res.json({
             plans: await Promise.all(plans.map(async ({ _id, type, symbol, name, date, price, target, stop }) => {
-                const found = await loadCandles(symbol).catch(() => null);
+                const found = await readPrices(market, symbol).catch(() => null);
                 return {
                     id: String(_id), type, symbol, name, date, price, target, stop,
-                    ...(found ? { current: found.security.price, ...checkPlan({ date, target, stop }, found) } : { current: null, status: 'unknown' })
+                    ...(found ? { current: found.security.price, ...checkPlan({ date, target, stop }, { ...found, current: found.security.price }) } : { current: null, status: 'unknown' })
                 };
             }))
         });
@@ -87,12 +78,12 @@ export const createFinderRoutes = ({ finder, market, TradePlan, authenticate }) 
         if (!numbers.every(value => typeof value === 'number' && value > 0 && value < 1e8) || !(stop < price && price < target)) {
             return res.status(400).json({ error: 'The target must be above the price, and the stop-loss below it' });
         }
-        const found = await loadCandles(symbol);
+        const found = await readPrices(market, symbol);
         if (!found) return res.status(400).json({ error: 'That share could not be found' });
         const userId = String(req.user.id);
         if (await TradePlan.countDocuments({ userId }) >= MAX_PLANS) return res.status(400).json({ error: `You can save up to ${MAX_PLANS} plans` });
         const { security } = found;
-        const plan = await TradePlan.create({ userId, type: security.type, symbol, name: security.name, date: today(), price, target, stop });
+        const plan = await TradePlan.create({ userId, type: security.type, symbol, name: security.name, date: dayInIndia(), price, target, stop });
         res.status(201).json({ id: plan.id });
     });
 

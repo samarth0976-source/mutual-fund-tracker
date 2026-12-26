@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Target } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { api } from '../services/api';
@@ -74,7 +75,7 @@ const Tester = ({ symbol, price, candles, onSaved }) => {
                     <div className="flex flex-wrap items-center gap-4">
                         {user ? <button onClick={save} disabled={saving} className="button-main"><Target className="h-4 w-4" /> {saving ? 'Saving...' : 'Watch these prices'}</button>
                             : <SignInLink className="button-main"><Target className="h-4 w-4" /> Sign in to watch these</SignInLink>}
-                        <p className="max-w-sm text-xs text-muted">FundX checks daily highs and lows and shows it under What to buy, My price plans. It doesn't place orders or send alerts.</p>
+                        <p className="max-w-sm text-xs text-muted">We tell you when one is reached, usually the same day. <Link to="/settings" className="link">Get it on your phone</Link>. FundX doesn't place orders.</p>
                     </div>
                 </div>
             ) : <p className="py-10 text-center text-sm text-muted">There aren't enough daily prices for this many days.</p>}
