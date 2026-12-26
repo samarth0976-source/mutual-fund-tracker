@@ -351,6 +351,41 @@ for (const { name, mongoUri } of storages) {
                 await db.close();
             });
 
+            test('alerts: settings and devices belong to one person', async () => {
+                const [user, other] = [await signUp(), await signUp()];
+                const mine = (method, url = '', body) => call(method, `/api/alerts${url}`, { token: user.token, body });
+                assert.equal((await call('GET', '/api/alerts')).status, 401);
+                assert.deepEqual((await mine('GET')).data, { alerts: [], unread: 0, settings: { prices: true, ratings: true, ipos: true } });
+                for (const body of [{}, { gold: true }, { prices: 'no' }, { userId: 'x' }]) assert.equal((await mine('PUT', '/settings', body)).status, 400, JSON.stringify(body));
+                assert.equal((await mine('PUT', '/settings', { ipos: false })).status, 200);
+                assert.deepEqual((await mine('GET')).data.settings, { prices: true, ratings: true, ipos: false });
+
+                const { key } = (await mine('GET', '/key')).data;
+                assert.equal(key, (await call('GET', '/api/alerts/key', { token: other.token })).data.key, 'the same key for everyone, always');
+                const device = { endpoint: `https://fcm.googleapis.com/fcm/send/${user.username}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } };
+                assert.equal((await mine('POST', '/devices', { ...device, endpoint: 'https://example.com/x' })).status, 400);
+                assert.equal((await mine('POST', '/devices', device)).status, 201);
+                const db = await mongoose.createConnection(mongoUri).asPromise();
+                const PushDevice = db.collection('pushdevices');
+                await call('DELETE', '/api/alerts/devices', { token: other.token, body: device });
+                assert.equal((await PushDevice.findOne({ endpoint: device.endpoint })).userId, String(user.id), 'nobody else can turn it off');
+                assert.equal((await call('POST', '/api/alerts/devices', { token: other.token, body: device })).status, 201);
+                assert.equal(await PushDevice.countDocuments({ endpoint: device.endpoint }), 1, 'a shared browser belongs to the last person');
+                assert.equal((await mine('POST', '/devices', device)).status, 201);
+
+                const Alert = db.collection('alerts');
+                await Alert.insertOne({ userId: String(user.id), key: 'k', kind: 'prices', title: 'T', text: 'X', path: '/', readAt: null, createdAt: new Date() });
+                assert.equal((await call('GET', '/api/alerts', { token: other.token })).data.unread, 0);
+                assert.equal((await mine('GET')).data.unread, 1);
+                await mine('POST', '/read');
+                assert.equal((await mine('GET')).data.unread, 0);
+                assert.equal((await call('GET', '/api/alerts/check')).status, 202);
+
+                assert.equal((await call('DELETE', '/api/auth/account', { token: user.token })).status, 200);
+                for (const name of ['alerts', 'pushdevices', 'alertsettings']) assert.equal(await db.collection(name).countDocuments({ userId: String(user.id) }), 0, name);
+                await db.close();
+            });
+
             test('portfolio: only valid entries are saved, and nobody else can change them', async () => {
                 const [user, other] = [await signUp(), await signUp()];
                 const add = (body) => call('POST', '/api/portfolio/entries', { token: user.token, body });

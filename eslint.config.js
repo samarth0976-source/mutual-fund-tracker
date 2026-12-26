@@ -25,7 +25,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['server.js', 'manage_users.js', '*.config.js', '{lib,routes,models,test}/**/*.js'],
+    files: ['server.js', 'manage_users.js', '*.config.js', '{api,lib,routes,models,test}/**/*.js'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node, parserOptions },
   },

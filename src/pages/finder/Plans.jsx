@@ -51,6 +51,7 @@ const Plans = () => {
             <Section title={picked ? picked.name : 'Try a target and stop-loss'} subtitle={picked ? 'On its own past daily prices' : 'See how often they would have been reached in the past'} action={picked && <button onClick={() => setPicked(null)} className="link text-sm">Choose another</button>}>
                 <div className="px-4 pb-6 pt-1 lg:px-6">{picked ? <PlanTester key={picked.itemId} symbol={picked.itemId} onSaved={reload} /> : <div className="max-w-lg"><SecurityPicker types={['stock', 'etf']} label="Find a share or ETF" placeholder="Share or ETF" onPick={setPicked} /></div>}</div>
             </Section>
+            {user && <p className="text-sm text-muted">We tell you when a price is reached. <Link to="/settings" className="link">Get it as a notification</Link>.</p>}
             {failure && <Alert>{failure}</Alert>}
             {!user ? <section className="card"><EmptyState icon={Target} title="Keep an eye on your prices" action={<SignInLink className="button-main">Sign in</SignInLink>}>Try any target and stop-loss above. Sign in to save them and see when they are reached.</EmptyState></section>
                 : !data ? (error && !loading ? <section className="card"><LoadError error={error} onRetry={reload} /></section> : <Skeleton className="h-40" />)

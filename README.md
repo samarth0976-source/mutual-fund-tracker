@@ -12,6 +12,8 @@ Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in th
 - **Stocks and ETFs:** market map, ready-made screens, key ratios, results, shareholding and similar companies.
 - **IPOs:** dates, price band, smallest amount, results, strengths and risks.
 - **Tools:** SIP, lump sum, goal and withdrawal calculators, and a time machine that uses real past prices.
+- **Alerts:** in the app and as notifications when a target or stop-loss is reached, something someone owns or watches is
+  rated Avoid, or an open IPO becomes Apply.
 - Market pages, the finder and the tools are open to visitors. An account is needed for a portfolio, watchlists and price plans.
 - Search everything with Ctrl K. Light, dark and phone layouts. Can be installed as an app.
 
@@ -52,6 +54,10 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
   `CASHFREE_APP_ID`, `CASHFREE_SECRET` and, for AI analysis, `GEMINI_API_KEY`. The `Dockerfile` also works.
 - **Website (Vercel):** build `npm run build`, output `dist`. Set `VITE_BACKEND_URL` to the backend's address.
 
+Render's free plan sleeps when nobody visits. `vercel.json` therefore calls `api/wake.js` twice a day, which wakes the
+backend to check for alerts. Change the address in that file if yours is different. With a plan that never sleeps, the
+backend checks every 15 minutes by itself.
+
 `GET /api/status` on the backend shows which parts are set up. `/sitemap.xml` lists every public page for search engines.
 `vercel.json` passes it on to the backend, so change the address there and in `public/robots.txt` if yours is different.
 
@@ -74,6 +80,7 @@ publish a new model: Buy should have done better than Avoid in both periods.
 | Folder | Contents |
 | --- | --- |
 | `server.js` | Starts the backend and connects the parts |
+| `api/` | The function Vercel calls to wake the backend |
 | `routes/` | Accounts, portfolio, watchlists, payments and market data endpoints |
 | `lib/` | Data sources, cache, portfolio calculations, account storage, payments, AI |
 | `models/` | MongoDB collections |
