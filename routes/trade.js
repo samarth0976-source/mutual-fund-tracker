@@ -37,11 +37,11 @@ export const createTradeRoutes = ({ nifty, PaperOrder, authenticate, mayTrade })
 
     const readOrders = (userId) => PaperOrder.find({ userId: String(userId) }).sort({ createdAt: 1, _id: 1 }).lean();
 
-    /** Closes what has expired, at what it was worth when trading ended that day */
+    /** Closes what has expired, at what it was worth in the last half hour of that day */
     const settle = async (userId, orders) => {
         const added = [];
         for (const position of readAccount(orders).open) {
-            const close = position.expiry && await nifty.getClose(position.expiry);
+            const close = position.expiry && await nifty.getSettlement(position.expiry);
             if (!close) continue;
             const price = Math.max(0, position.kind === 'CE' ? close - position.strike : position.strike - close);
             const { contract } = orders.find(order => keyOf(order) === position.key);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { checkForecast, cleanCandles, dateOf, describeCandles, forecastNext, learnSizes, minuteOf, openingOf } from '../lib/candles.js';
+import { checkForecast, cleanCandles, dateOf, describeCandles, forecastNext, learnSizes, minuteOf, openingOf, settlementOf } from '../lib/candles.js';
 import { blockedMoney, limitsOf, makeOrder, payoffOf, readAccount, START_MONEY, STRATEGIES, valueAccount, whyNot } from '../lib/desk.js';
 import express from 'express';
 import { createTradeRoutes } from '../routes/trade.js';
@@ -145,6 +145,17 @@ test('Shows what can be won and lost', () => {
     assert.equal(STRATEGIES.length, 6);
 });
 
+test('Leaves out the auctions at the end of the day', () => {
+    assert.equal(cleanCandles(makeDay('2026-07-31')).length, 75);
+    assert.equal(cleanCandles(makeDay('2026-08-03')).length, 72, 'an auction from 3:15 pm');
+    assert.equal(cleanCandles(makeDay('2026-12-07')).length, 75, 'the auction comes after 3:30 pm');
+    const before = learnSizes(DATES.map(date => makeDay(date)));
+    assert.equal(forecastNext(makeDay('2026-10-07').slice(0, 72), before, model), null, 'nothing to forecast after normal trading');
+    assert.ok(forecastNext(makeDay('2026-12-22').slice(0, 72), before, model));
+    const flat = makeDay('2026-12-22').map(([time], i) => [time, i < 69 ? 9 : 100, i < 69 ? 9 : 104, i < 69 ? 9 : 98, i < 69 ? 9 : 101]);
+    near(settlementOf(flat), 101, 0.001);
+});
+
 // ===== Past days =====
 
 const past = (candles = makeDay('2026-12-22')) => ({
@@ -265,8 +276,8 @@ test('Follows the live market and forecasts the candle that forms', async () => 
         assert.deepEqual([day.candles.length, day.vix[0], day.expiries], [75, 14, ['2026-12-29', '2027-01-05']]);
         assert.equal(await nifty.getDay('2026-12-20'), null);
         assert.equal(await nifty.getDay('2026-11-03'), null, 'too few days before it');
-        assert.equal(await nifty.getClose('2026-12-22'), makeDay('2026-12-22').at(-1)[4]);
-        assert.equal(await nifty.getClose('2026-12-29'), null);
+        assert.equal(await nifty.getSettlement('2026-12-22'), settlementOf(makeDay('2026-12-22')));
+        assert.equal(await nifty.getSettlement('2026-12-29'), null);
         clock.now = at('2026-12-24', '11:04');
     } finally {
         restore();
@@ -294,7 +305,7 @@ test('Takes live orders, refuses bad ones, and settles options that have ended',
     const now = () => Date.now() / 1000;
     const contracts = { C1: { id: 'C1', kind: 'CE', strike: 25000, expiry: '2026-12-29', lot: 65 }, C2: { id: 'C2', kind: 'CE', strike: 25200, expiry: '2026-12-29', lot: 65 } };
     const nifty = {
-        getLive: async () => ({ isOpen: market.isOpen, price: market.price }), getClose: async () => market.close,
+        getLive: async () => ({ isOpen: market.isOpen, price: market.price }), getSettlement: async () => market.close,
         findContract: async (id, expiry) => (Object.hasOwn(contracts, id) && contracts[id].expiry === expiry ? contracts[id] : null),
         getOptionPrice: async () => ({ price: market.option, time: now() - market.age })
     };

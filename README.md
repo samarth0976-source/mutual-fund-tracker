@@ -85,8 +85,10 @@ pip install scikit-learn
 python research/next-candle.py candles.json lib/models/candles.json
 ```
 
-It also tests whether the direction can be predicted, which it can't (51% right, where a coin gets 50%), and the page
-"Can it be predicted?" shows the results as they are.
+It learns from five random years and is tested on the other five, 20 times. The size of a candle can be predicted well. The
+direction barely can (52% right, where a coin gets 50%), which is far too little to pay for the costs. The page "Can it be
+predicted?" shows the results as they are. The candles used, from April 2017 to December 2026, came from
+[technovusin/nifty50-historical-data](https://github.com/technovusin/nifty50-historical-data) (MIT), joined to 5 minutes.
 
 ## How it is organised
 

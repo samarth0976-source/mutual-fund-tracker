@@ -1,7 +1,9 @@
 import { ArrowDown, ArrowUp, Flame } from 'lucide-react';
+import MODEL from '../../../lib/models/candles.json';
 import { formatNumber } from '../../utils/format';
 
-const SURE = 0.03; // How far from 50% before the lean is worth a word
+const { sure: SURE } = MODEL.lean; // It is this far from 50% for one candle in ten
+const RIGHT = Math.round(MODEL.evidence.direction['in the app'].right_when_sure);
 
 /** The forecast of the candle that is forming, in words and numbers. `progress` goes from 0 to 1. */
 export const ForecastBar = ({ forecast, progress, price }) => {
@@ -22,7 +24,8 @@ export const ForecastBar = ({ forecast, progress, price }) => {
                     <p className="mt-1.5 flex justify-between gap-2 text-xs tabular-nums text-muted"><span>{formatNumber(closeLow, 0)}</span><span className="text-center">8 of 10 close in here</span><span>{formatNumber(closeHigh, 0)}</span></p>
                 </div>
                 <p className="sm:text-right"><span className="block text-xs text-muted">Up or down?</span>
-                    <span className="text-sm font-medium text-text">{chance === null ? 'Too early to say' : Math.abs(chance - 0.5) < SURE ? 'A coin toss' : `Leans ${chance > 0.5 ? 'up' : 'down'}`}{chance !== null && <span className="text-muted"> ({Math.round(chance * 100)}% up)</span>}</span></p>
+                    <span className="text-sm font-medium text-text">{chance === null ? 'Too early to say' : Math.abs(chance - 0.5) < SURE ? 'A coin toss' : `Leans ${chance > 0.5 ? 'up' : 'down'}`}{chance !== null && <span className="text-muted"> ({Math.round(chance * 100)}% up)</span>}</span>
+                    {chance !== null && Math.abs(chance - 0.5) >= SURE && <span className="block text-xs text-muted">When this sure, right {RIGHT} of 100 times</span>}</p>
             </div>
         </div>
     );

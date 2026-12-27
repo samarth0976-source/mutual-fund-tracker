@@ -10,7 +10,12 @@ half and tested on the second, as in real life. The last candle of a day is neve
 first one of the next.
 """
 import json
+import os
 import sys
+from multiprocessing import Pool
+
+for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS'):  # Each process does one split
+    os.environ.setdefault(name, '1')
 
 import lightgbm as lgb
 import numpy as np
@@ -34,6 +39,12 @@ def read(path):
     c['minute'] = ((c.time + INDIA) % 86400 // 60).astype(int)
     c['day'] = ((c.time + INDIA) // 86400).astype(int)
     c = c[(c.minute >= OPENS) & (c.minute < CLOSES) & (c.minute % 5 == 0) & (c.low > 0) & (c.high >= c.low)].drop_duplicates('time').sort_values('time')
+    # From 3 August to 4 December 2026 an auction followed at 3:15 pm. lib/candles.js leaves it out too.
+    date = pd.to_datetime(c.time + INDIA, unit='s').dt.strftime('%Y-%m-%d')
+    c = c[~(date.between('2026-08-03', '2026-12-04') & (c.minute >= CLOSES - 15))]
+    # Prices that stood still when trading was halted
+    halted = (c.high == c.low).groupby(c.day).transform('sum') > 5
+    c = c[~halted]
     return c[c.groupby('day').time.transform('size') >= 60].reset_index(drop=True)  # Not holidays with a short session
 
 
@@ -86,12 +97,21 @@ def halves(x, seed):
 DIRECTION_FACTS = ['move1', 'move2', 'move3', 'move4', 'move5', 'move6', 'body', 'upper', 'lower', 'half_hour', 'hour', 'since_open', 'from_high', 'from_low', 'fast', 'slow', 'rsi', 'gap', 'clock', 'range1', 'range12']
 
 
-# A short list for the guess the app shows, as the long one did no better
-LEAN_FACTS = ['move1', 'move2', 'move3', 'body', 'upper', 'lower', 'half_hour', 'since_open', 'from_high', 'from_low']
+# A short list for the guess the app shows, as the long one did hardly better
+LEAN_FACTS = ['move1', 'move2', 'move3', 'body', 'upper', 'lower', 'half_hour', 'since_open', 'from_high', 'from_low', 'range1', 'range12', 'clock']
 
 
 def fit_lean(train):
-    return make_pipeline(StandardScaler(), LogisticRegression(C=.01, max_iter=500)).fit(train[LEAN_FACTS], (train.next > 0).astype(int))
+    return lgb.LGBMClassifier(n_estimators=150, **SMALL).fit(train[LEAN_FACTS], (train.next > 0).astype(int))
+
+
+def to_trees(model):
+    """[fact, limit, tree up to the limit, tree above it], or a number at the end of a branch"""
+    def read_node(node):
+        if 'leaf_value' in node:
+            return round(node['leaf_value'], 6)
+        return [node['split_feature'], float(f"{node['threshold']:.8g}"), read_node(node['left_child']), read_node(node['right_child'])]
+    return [read_node(tree['tree_structure']) for tree in model.booster_.dump_model()['tree_info']]
 
 
 def warm(x):
@@ -137,50 +157,67 @@ def score_size(fitted, test):
             'high_in_band': (test.next_up / guess <= levels['up']['0.9']).mean() * 100, 'low_in_band': (test.next_down / guess <= levels['down']['0.9']).mean() * 100}
 
 
+def try_halves(x, seed):
+    """Learns from one half and is tested on the other"""
+    train, test, chosen = halves(x, seed)
+    rows = []
+    everything = x[train], x[test]
+    train, test = warm(everything[0]), warm(everything[1])
+    rows.append({'model': 'in the app', **score_direction(fit_lean(train).predict_proba(test[LEAN_FACTS])[:, 1], test)})
+    for name, model in direction_models(train).items():
+        rows.append({'model': name, **score_direction(model.predict_proba(test[DIRECTION_FACTS])[:, 1], test)})
+    for name, chance in {'always up': np.full(len(test), .51), 'the same as last time': (test.move1 > 0) * .02 + .49, 'the opposite of last time': (test.move1 <= 0) * .02 + .49}.items():
+        rows.append({'model': name, **score_direction(chance + np.random.default_rng(seed).normal(0, 1e-6, len(test)), test)})
+    return rows, score_size(fit_size(everything[0]), everything[1]), chosen
+
+
+def try_year(x, year):
+    """Learns from all other years and is tested on this one"""
+    years = pd.to_datetime(x.time + INDIA, unit='s').dt.year
+    test = warm(x[years == year])
+    return year, score_direction(fit_lean(warm(x[years != year])).predict_proba(test[LEAN_FACTS])[:, 1], test)
+
+
 def main():
     c = read(sys.argv[1])
     x = describe(c)
     dates = pd.to_datetime(c.time + INDIA, unit='s')
     print(f'{len(c)} candles on {c.day.nunique()} days, {dates.min():%d %b %Y} to {dates.max():%d %b %Y}. {len(x)} to predict, {(x.next > 0).mean() * 100:.1f}% went up.')
-    rows, sizes, example = [], [], None
-    for seed in range(int(sys.argv[3]) if len(sys.argv) > 3 else 12):
-        train, test, chosen = halves(x, seed)
-        example = example or chosen
-        everything = x[train], x[test]
-        train, test = warm(everything[0]), warm(everything[1])
-        rows.append({'model': 'short logistic', **score_direction(fit_lean(train).predict_proba(test[LEAN_FACTS])[:, 1], test)})
-        for name, model in direction_models(train).items():
-            rows.append({'model': name, **score_direction(model.predict_proba(test[DIRECTION_FACTS])[:, 1], test)})
-        for name, chance in {'always up': np.full(len(test), .51), 'the same as last time': (test.move1 > 0) * .02 + .49, 'the opposite of last time': (test.move1 <= 0) * .02 + .49}.items():
-            rows.append({'model': name, **score_direction(chance + np.random.default_rng(seed).normal(0, 1e-6, len(test)), test)})
-        sizes.append(score_size(fit_size(everything[0]), everything[1]))
+    with Pool() as pool:
+        tried = pool.starmap(try_halves, [(x, seed) for seed in range(int(sys.argv[3]) if len(sys.argv) > 3 else 12)], chunksize=1)
+        years = dict(pool.starmap(try_year, [(x, int(year)) for year in dates.dt.year.unique()], chunksize=1)) if dates.dt.year.nunique() > 2 else {}
+    rows, sizes = [row for found, _, _ in tried for row in found], [size for _, size, _ in tried]
+    print('Learnt from, in each try:', [chosen for _, _, chosen in tried])
     table = pd.DataFrame(rows).groupby('model')
     averages, size = table.mean(), pd.DataFrame(sizes)
     print('\nDirection, average of random halves:\n', averages.round(3).to_string())
     print('\nWorst and best half, percent right:\n', table.right.agg(['min', 'max']).round(2).to_string())
     print('\nSize:\n', size.agg(['mean', 'min', 'max']).round(1).to_string())
+    print('\nEach year, after learning from all others:\n', pd.DataFrame(years).T.round(3).to_string())
     middle = x.day.quantile(.5)
     first, second = x[x.day <= middle], x[x.day > middle]
     later = {name: score_direction(model.predict_proba(warm(second)[DIRECTION_FACTS])[:, 1], warm(second)) for name, model in direction_models(warm(first)).items()}
+    later['in the app'] = score_direction(fit_lean(warm(first)).predict_proba(warm(second)[LEAN_FACTS])[:, 1], warm(second))
     later_size = score_size(fit_size(first), second)
     print('\nFirst half to second half:', json.dumps(later, indent=1, default=lambda v: round(float(v), 3)), later_size)
 
     if len(sys.argv) < 3 or sys.argv[2] == '-':
         return
     lean, (model, levels) = fit_lean(warm(x)), fit_size(x)
-    scaler, logistic = lean[0], lean[1]
+    known = warm(x)
+    sure = np.quantile(np.abs(lean.predict_proba(known[LEAN_FACTS])[:, 1] - .5), .9)
     short = lambda values: {k: round(float(v), 2) for k, v in values.items()}
     json.dump({
         'from': f'{dates.min():%Y-%m-%d}', 'to': f'{dates.max():%Y-%m-%d}', 'days': int(c.day.nunique()), 'candles': len(c), 'splits': len(sizes),
         'size': {'facts': SIZE_FACTS, 'weights': [round(float(w), 6) for w in model.coef_], 'start': round(float(model.intercept_), 6), 'levels': levels},
-        'lean': {'facts': LEAN_FACTS, 'weights': [round(float(w), 6) for w in logistic.coef_[0]], 'start': round(float(logistic.intercept_[0]), 6),
-                 'means': [round(float(m), 6) for m in scaler.mean_], 'scales': [round(float(m), 6) for m in scaler.scale_]},
+        'lean': {'facts': LEAN_FACTS, 'sure': round(float(sure), 4), 'trees': to_trees(lean)},
         'evidence': {'direction': {name: {**short(row), 'worst': round(table.right.min()[name], 2), 'best': round(table.right.max()[name], 2)} for name, row in averages.iterrows()},
+                     'years': {str(year): short(row) for year, row in years.items()},
                      'size': short(size.mean()), 'later': {**{name: short(row) for name, row in later.items()}, 'size': short(later_size)}},
-    }, open(sys.argv[2], 'w'), indent=1)
+    }, open(sys.argv[2], 'w'), separators=(',', ':'))
     if len(sys.argv) > 4:  # To check lib/candles.js against
         last = x.tail(400)
-        last.assign(size_guess=np.exp(model.predict(np.log(last[SIZE_FACTS] + .005))), chance=lean.predict_proba(last[LEAN_FACTS].fillna(0))[:, 1])[['time', 'number', *SIZE_FACTS, *LEAN_FACTS, 'size_guess', 'chance']].to_json(sys.argv[4], orient='records')
+        last.assign(size_guess=np.exp(model.predict(np.log(last[SIZE_FACTS] + .005))), chance=lean.predict_proba(last[LEAN_FACTS].fillna(0))[:, 1])[['time', 'number', *dict.fromkeys([*SIZE_FACTS, *LEAN_FACTS]), 'size_guess', 'chance']].to_json(sys.argv[4], orient='records')
 
 
 if __name__ == '__main__':
