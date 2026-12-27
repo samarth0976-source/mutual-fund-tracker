@@ -1,0 +1,214 @@
+{
+ "from": "2025-12-18",
+ "to": "2026-12-24",
+ "days": 251,
+ "candles": 18800,
+ "splits": 20,
+ "size": {
+  "facts": [
+   "range1",
+   "range3",
+   "range12",
+   "usual",
+   "before"
+  ],
+  "weights": [
+   0.168602,
+   0.075164,
+   0.219236,
+   0.517264,
+   0.14261
+  ],
+  "start": 0.204667,
+  "levels": {
+   "up": {
+    "0.1": 0.07267400258688715,
+    "0.25": 0.1798863468929334,
+    "0.5": 0.40062776406058626,
+    "0.75": 0.7050899472303138,
+    "0.9": 1.070302797521035
+   },
+   "down": {
+    "0.1": 0.04783649659281883,
+    "0.25": 0.1717979443063824,
+    "0.5": 0.40081442747093976,
+    "0.75": 0.7201996109050836,
+    "0.9": 1.0903241360229672
+   },
+   "close": {
+    "0.1": -0.8308434667382771,
+    "0.25": -0.4189947986969885,
+    "0.5": -0.0022914231790541746,
+    "0.75": 0.4079746696376174,
+    "0.9": 0.8078730101180506
+   }
+  }
+ },
+ "lean": {
+  "facts": [
+   "move1",
+   "move2",
+   "move3",
+   "body",
+   "upper",
+   "lower",
+   "half_hour",
+   "since_open",
+   "from_high",
+   "from_low"
+  ],
+  "weights": [
+   -0.008066,
+   -0.029156,
+   0.012578,
+   -0.012082,
+   0.004394,
+   -0.034762,
+   -0.039279,
+   0.013244,
+   0.037042,
+   0.021151
+  ],
+  "start": -0.031388,
+  "means": [
+   -0.009061,
+   -0.008784,
+   -0.007161,
+   -0.030186,
+   0.255243,
+   0.271234,
+   -0.043308,
+   -0.414342,
+   -4.566084,
+   4.440939
+  ],
+  "scales": [
+   0.643532,
+   0.639397,
+   0.639734,
+   0.536145,
+   0.207392,
+   0.214536,
+   1.56136,
+   6.166693,
+   3.893543,
+   3.764805
+  ]
+ },
+ "evidence": {
+  "direction": {
+   "always up": {
+    "right": 49.5,
+    "auc": 0.5,
+    "right_when_sure": 49.85,
+    "points": -0.04,
+    "points_when_sure": 0.08,
+    "after_costs_when_sure": -1.42,
+    "worst": 48.65,
+    "best": 50.77
+   },
+   "boosted trees": {
+    "right": 50.66,
+    "auc": 0.51,
+    "right_when_sure": 52.12,
+    "points": 0.07,
+    "points_when_sure": 0.13,
+    "after_costs_when_sure": -1.37,
+    "worst": 49.64,
+    "best": 51.46
+   },
+   "logistic regression": {
+    "right": 51.13,
+    "auc": 0.51,
+    "right_when_sure": 51.77,
+    "points": 0.1,
+    "points_when_sure": -0.03,
+    "after_costs_when_sure": -1.53,
+    "worst": 50.37,
+    "best": 52.11
+   },
+   "neural network": {
+    "right": 50.68,
+    "auc": 0.51,
+    "right_when_sure": 52.66,
+    "points": 0.13,
+    "points_when_sure": 0.14,
+    "after_costs_when_sure": -1.36,
+    "worst": 49.91,
+    "best": 51.64
+   },
+   "short logistic": {
+    "right": 50.71,
+    "auc": 0.51,
+    "right_when_sure": 52.06,
+    "points": -0.05,
+    "points_when_sure": 0.16,
+    "after_costs_when_sure": -1.34,
+    "worst": 49.93,
+    "best": 51.41
+   },
+   "the opposite of last time": {
+    "right": 50.67,
+    "auc": 0.51,
+    "right_when_sure": 50.97,
+    "points": -0.06,
+    "points_when_sure": 0.13,
+    "after_costs_when_sure": -1.37,
+    "worst": 49.79,
+    "best": 51.9
+   },
+   "the same as last time": {
+    "right": 49.33,
+    "auc": 0.5,
+    "right_when_sure": 49.82,
+    "points": 0.06,
+    "points_when_sure": 0.2,
+    "after_costs_when_sure": -1.3,
+    "worst": 48.1,
+    "best": 50.21
+   }
+  },
+  "size": {
+   "explained": 46.19,
+   "better_than_average": 23.85,
+   "better_than_last": 23.56,
+   "close_in_band": 79.69,
+   "high_in_band": 89.75,
+   "low_in_band": 89.85
+  },
+  "later": {
+   "logistic regression": {
+    "right": 51.31,
+    "auc": 0.51,
+    "right_when_sure": 53.13,
+    "points": 0.05,
+    "points_when_sure": 0.09,
+    "after_costs_when_sure": -1.41
+   },
+   "boosted trees": {
+    "right": 50.34,
+    "auc": 0.51,
+    "right_when_sure": 53.81,
+    "points": 0.06,
+    "points_when_sure": 0.24,
+    "after_costs_when_sure": -1.26
+   },
+   "neural network": {
+    "right": 51.39,
+    "auc": 0.52,
+    "right_when_sure": 53.77,
+    "points": 0.09,
+    "points_when_sure": -0.05,
+    "after_costs_when_sure": -1.55
+   },
+   "size": {
+    "explained": 35.28,
+    "better_than_average": 24.51,
+    "better_than_last": 23.29,
+    "close_in_band": 82.86,
+    "high_in_band": 90.86,
+    "low_in_band": 92.01
+   }
+  }
+ }
+}

@@ -17,6 +17,7 @@ import { createHoldings } from './lib/holdings.js';
 import { createIpos } from './lib/ipo.js';
 import { createMarket } from './lib/market.js';
 import { createNews } from './lib/news.js';
+import { createNifty } from './lib/nifty.js';
 import { createCashfreeClient } from './lib/payments.js';
 import { createKeys, createPush } from './lib/push.js';
 import { listPages, toSitemap } from './lib/sitemap.js';
@@ -27,6 +28,7 @@ import { createDataRoutes } from './routes/data.js';
 import { createPaymentRoutes } from './routes/payments.js';
 import { createFinderRoutes } from './routes/finder.js';
 import { createPortfolioRoutes } from './routes/portfolio.js';
+import { createTradeRoutes } from './routes/trade.js';
 import { createWatchlistRoutes } from './routes/watchlists.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -45,6 +47,8 @@ let FinderList = null;
 let Alert = null;
 let AlertSetting = null;
 let PushDevice = null;
+let NiftyForecast = null;
+let PaperOrder = null;
 
 if (useMongo) {
     // Fail quickly while disconnected instead of leaving requests waiting
@@ -53,17 +57,18 @@ if (useMongo) {
     mongoose.set('autoIndex', false);
     mongoose.set('autoCreate', false);
 
-    [User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, Snapshot, FinderList, Alert, AlertSetting, PushDevice] = (await Promise.all([
+    [User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, Snapshot, FinderList, Alert, AlertSetting, PushDevice, NiftyForecast, PaperOrder] = (await Promise.all([
         import('./models/User.js'), import('./models/Watchlist.js'), import('./models/ContactMessage.js'), import('./models/PortfolioEntry.js'),
         import('./models/TradePlan.js'), import('./models/Snapshot.js'), import('./models/FinderList.js'),
-        import('./models/Alert.js'), import('./models/AlertSetting.js'), import('./models/PushDevice.js')
+        import('./models/Alert.js'), import('./models/AlertSetting.js'), import('./models/PushDevice.js'),
+        import('./models/NiftyForecast.js'), import('./models/PaperOrder.js')
     ])).map(module => module.default);
 
     const connect = async () => {
         try {
             await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
             console.log('✅ Connected to MongoDB');
-            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, FinderList, Alert, AlertSetting, PushDevice].map(model => model.createIndexes()))
+            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, FinderList, Alert, AlertSetting, PushDevice, NiftyForecast, PaperOrder].map(model => model.createIndexes()))
                 .catch(error => console.error('Could not build indexes:', error.message));
         } catch (error) {
             console.error('❌ MongoDB connection failed, retrying in 30 seconds:', error.message);
@@ -122,6 +127,7 @@ const cache = createCache(redis);
 const market = createMarket(cache);
 const funds = createFunds(cache, market);
 const ipos = createIpos(cache);
+const nifty = createNifty({ cache, Snapshot, NiftyForecast, isReady: isConnected });
 const holdings = createHoldings({ PortfolioEntry, funds, market });
 const finder = createFinder({ funds, market, ipos, holdings, Snapshot, FinderList, isReady: isConnected });
 const ai = createAi({ cache, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-flash-latest' });
@@ -140,7 +146,7 @@ const alertModels = useMongo ? { Alert, AlertSetting, PushDevice, TradePlan, Wat
 const push = createPush({ PushDevice, getKeys: getPushKeys, subject: siteUrl.startsWith('https:') ? siteUrl : DEFAULT_SITE, proxy: env.HTTPS_PROXY });
 const alerts = alertModels && createAlerts({ models: alertModels, finder, market, holdings, push, isReady: isConnected });
 const userStore = createUserStore({
-    User, userData: [Watchlist, ContactMessage, PortfolioEntry, TradePlan, Alert, AlertSetting, PushDevice].filter(Boolean), usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
+    User, userData: [Watchlist, ContactMessage, PortfolioEntry, TradePlan, Alert, AlertSetting, PushDevice, PaperOrder].filter(Boolean), usersFile: env.USERS_FILE || path.join(ROOT, 'users.json')
 });
 const { router: authRoutes, authenticate, requirePro } = createAuth({ User, userStore, getJwtSecret });
 
@@ -207,6 +213,12 @@ app.post('/api/cache/clear', async (req, res) => {
     res.json({ message: 'Cache cleared' });
 });
 
+// Who may practise with live prices: "all", or exact usernames with commas between, as "Sam" and "sam" can be
+// different people. Nobody unless this is set, as SEBI restricts virtual trading on real-time prices.
+const livePractice = (env.LIVE_PRACTICE || '').split(',').map(name => name.trim()).filter(Boolean);
+const mayTrade = async ({ id }) => livePractice.includes('all') || (livePractice.length > 0 && livePractice.includes((await userStore.findById(id))?.username));
+app.use('/api', createTradeRoutes({ nifty, PaperOrder, authenticate, mayTrade }));
+
 // Someone is using the site, so have today's measurements ready by the time they open the finder
 app.use('/api/funds/highlights', (req, res, next) => {
     finder.keepFresh();
@@ -248,6 +260,9 @@ app.use((error, req, res, next) => {
 
 // While the server is awake. Vercel wakes it twice a day for the rest.
 if (alerts) setInterval(() => alerts.check().catch(error => console.error('Alerts failed:', error.message)), 15 * 60 * 1000).unref();
+
+// Forecasts are saved before their candle, so the record can't be made up
+setInterval(() => nifty.watch().catch(error => console.warn('NIFTY forecast failed:', error.message)), 20 * 1000).unref();
 
 const port = env.PORT || 3001;
 app.listen(port, () => console.log(`Server running on port ${port}`));

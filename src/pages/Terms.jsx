@@ -66,6 +66,9 @@ const Terms = () => {
                             <p>
                                 Our ratings, rankings and plans are worked out by a computer from past prices and company results. They don't consider your whole situation, can be wrong, and are not personal advice from a registered adviser. FundX is not registered with SEBI. You decide what to buy or sell, and you carry the risk. Always consult with a qualified financial advisor before making investment decisions.
                             </p>
+                            <p>
+                                The Trade lab uses play money. Nothing in it can be won, paid in or paid out, and there are no prizes. Its option prices for past days are estimates, and its forecasts are often wrong. Results there say nothing about results with real money. Futures and options are very risky: SEBI found that about 9 in 10 people who trade them lose money.
+                            </p>
                         </div>
                     </section>
 

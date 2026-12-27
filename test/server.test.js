@@ -386,6 +386,14 @@ for (const { name, mongoUri } of storages) {
                 await db.close();
             });
 
+            test('live practice is closed unless it is opened for someone', async () => {
+                const user = await signUp();
+                assert.equal((await call('GET', '/api/paper')).status, 401);
+                assert.equal((await call('GET', '/api/paper', { token: user.token })).status, 403);
+                assert.equal((await call('POST', '/api/paper/orders', { token: user.token, body: { legs: [] } })).status, 403);
+                assert.equal((await call('GET', '/api/nifty/day/__proto__')).status === 200, false);
+            });
+
             test('portfolio: only valid entries are saved, and nobody else can change them', async () => {
                 const [user, other] = [await signUp(), await signUp()];
                 const add = (body) => call('POST', '/api/portfolio/entries', { token: user.token, body });

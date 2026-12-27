@@ -1,9 +1,10 @@
-import { Bookmark, Building2, Calculator, CandlestickChart, Compass, GitCompareArrows, Home, Layers, PieChart, Rocket, Settings, User } from 'lucide-react';
+import { Bookmark, Building2, Calculator, CandlestickChart, ChartNoAxesCombined, Compass, GitCompareArrows, Home, Layers, PieChart, Rocket, Settings, User } from 'lucide-react';
 
 /** The main pages, in menu order. `terms` are other words people may search for. */
 export const PAGES = [
     { path: '/', label: 'Home', icon: Home, terms: 'dashboard' },
     { path: '/finder', label: 'What to buy', icon: Compass, terms: 'recommend suggestions ideas what to buy best risk target stop loss plans' },
+    { path: '/trade', label: 'Trade lab', icon: ChartNoAxesCombined, terms: 'options nifty 50 paper trading practice candles call put intraday forecast prediction live chart' },
     { path: '/market', label: 'Funds', icon: Layers, terms: 'mutual funds explore' },
     { path: '/stocks', label: 'Stocks', icon: CandlestickChart, terms: 'shares screener heatmap gainers losers' },
     { path: '/etf', label: 'ETFs', icon: Building2, terms: 'exchange traded gold' },

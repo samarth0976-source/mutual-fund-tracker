@@ -8,13 +8,16 @@ Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in th
 - **What to buy:** a plan with exact amounts for someone's time, risk and aim, that takes their portfolio into account. Funds
   ranked within their type, 500 shares rated Buy, Hold or Avoid with a target and stop-loss, and a verdict on open IPOs.
   Every rule was tested on years it hadn't seen, and what it suggests is recorded every week for everyone to check.
+- **Trade lab:** NIFTY 50 options with play money. Live through real past days candle by candle, with a tested forecast of how
+  big the next 5-minute candle will be, and a game against the model. The live market has the same forecast, and every one is
+  saved before its candle for a public record. Live practice is off unless `LIVE_PRACTICE` is set.
 - **Funds:** filters, charts, risk ratios, rolling and monthly returns, holdings, and up to four funds side by side.
 - **Stocks and ETFs:** market map, ready-made screens, key ratios, results, shareholding and similar companies.
 - **IPOs:** dates, price band, smallest amount, results, strengths and risks.
 - **Tools:** SIP, lump sum, goal and withdrawal calculators, and a time machine that uses real past prices.
 - **Alerts:** in the app and as notifications when a target or stop-loss is reached, something someone owns or watches is
   rated Avoid, or an open IPO becomes Apply.
-- Market pages, the finder and the tools are open to visitors. An account is needed for a portfolio, watchlists and price plans.
+- Market pages, the finder, the Trade lab and the tools are open to visitors. An account is needed for a portfolio, watchlists and price plans.
 - Search everything with Ctrl K. Light, dark and phone layouts. Can be installed as an app.
 
 ## Run it
@@ -75,6 +78,16 @@ python research/mixes.py lib/models/mixes.json
 The third command checks that the app gives the same answers as the training script. Read the printed results before you
 publish a new model: Buy should have done better than Avoid in both periods.
 
+The Trade lab's forecast comes from 5-minute candles, as `[[seconds, open, high, low, close]]`, oldest first:
+
+```bash
+pip install scikit-learn
+python research/next-candle.py candles.json lib/models/candles.json
+```
+
+It also tests whether the direction can be predicted, which it can't (51% right, where a coin gets 50%), and the page
+"Can it be predicted?" shows the results as they are.
+
 ## How it is organised
 
 | Folder | Contents |
@@ -99,6 +112,7 @@ publish a new model: Buy should have done better than Avoid in both periods.
 | Indices, ETFs, stock prices and ratios | TradingView (up to 15 minutes delayed) |
 | Company results, shareholding, business summary | Groww |
 | Stock and NIFTY 50 price history | Yahoo Finance, then Groww |
+| NIFTY 50 candles, option prices, India VIX | Groww. Option prices of past days are worked out from the index and the VIX |
 | IPOs | Groww |
 | News | Groww |
 

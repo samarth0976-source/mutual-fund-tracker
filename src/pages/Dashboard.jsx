@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Coins, Compass, FileUp, Gem, Layers, PieChart, Rocket, Star, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowRight, ChartNoAxesCombined, Coins, Compass, FileUp, Gem, Layers, PieChart, Rocket, Star, TrendingUp, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Heatmap from '../components/charts/Heatmap';
 import LineChart from '../components/charts/LineChart';
@@ -72,6 +72,13 @@ const PortfolioCard = () => {
         </section>
     );
 };
+
+const Entrance = ({ to, icon: Icon, title, children }) => (
+    <Link to={to} className="card group flex items-center justify-between gap-4 p-5 transition hover:border-primary/60 lg:px-6">
+        <span className="flex items-center gap-4"><span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Icon className="h-5 w-5" /></span><span><span className="block font-display text-lg font-semibold">{title}</span><span className="text-sm text-muted">{children}</span></span></span>
+        <ArrowRight className="h-5 w-5 flex-shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
+    </Link>
+);
 
 /** Takes the portfolio's place for people without an account */
 const Welcome = () => (
@@ -216,10 +223,10 @@ const Dashboard = () => {
                 <MarketPulse />
             </div>
 
-            {!isVisitor && <Link to="/finder" className="card group flex items-center justify-between gap-4 p-5 transition hover:border-primary/60 lg:px-6">
-                <span className="flex items-center gap-4"><span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Compass className="h-5 w-5" /></span><span><span className="block font-display text-lg font-semibold">What to buy</span><span className="text-sm text-muted">A plan with exact amounts for your needs, the best ranked funds, and shares rated Buy, Hold or Avoid</span></span></span>
-                <ArrowRight className="h-5 w-5 flex-shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
-            </Link>}
+            <div className={isVisitor ? '' : 'grid gap-5 lg:grid-cols-2 lg:gap-6'}>
+                {!isVisitor && <Entrance to="/finder" icon={Compass} title="What to buy">A plan with exact amounts for your needs, the best ranked funds, and shares rated Buy, Hold or Avoid</Entrance>}
+                <Entrance to="/trade" icon={ChartNoAxesCombined} title="Trade lab">Practise NIFTY options with play money on real past days, and try to beat a model at calling the next candle</Entrance>
+            </div>
 
             <nav aria-label="Fund collections" className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-6 lg:px-0">
                 {COLLECTIONS.map(({ label, query, icon: Icon }) => (

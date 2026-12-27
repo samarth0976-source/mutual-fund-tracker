@@ -9,7 +9,7 @@ import { turnOff } from '../../utils/push';
 import { Avatar, Skeleton } from '../ui';
 import News from './News';
 
-const MAIN = PAGES.slice(0, 7);
+const MAIN = PAGES.slice(0, 8);
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 export const Logo = () => (
@@ -59,28 +59,28 @@ const AccountArea = () => {
     if (connectionError) return <button onClick={retry} className="button-quiet ml-1 !px-3.5 !py-2">Reconnect</button>;
     return (
         <div className="ml-1 flex items-center gap-2">
-            <SignInLink className="button-quiet !px-3.5 !py-2">Sign in</SignInLink>
-            <SignInLink to="/signup" className="button-main !hidden !px-3.5 !py-2 sm:!inline-flex">Create account</SignInLink>
+            <SignInLink className="button-quiet whitespace-nowrap !px-3.5 !py-2">Sign in</SignInLink>
+            <SignInLink to="/signup" className="button-main !hidden whitespace-nowrap !px-3.5 !py-2 sm:!inline-flex lg:!hidden xl:!inline-flex">Create account</SignInLink>
         </div>
     );
 };
 
 const TopBar = ({ onSearch }) => (
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1360px] items-center gap-3 px-4 lg:gap-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-[1360px] items-center gap-3 px-4 lg:gap-4 lg:px-8">
             <Logo />
-            <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+            <nav aria-label="Main" className="hidden items-center lg:flex xl:gap-0.5">
                 {MAIN.map(({ path, label }) => (
                     <NavLink key={path} to={path} end={path === '/'}
-                        className={({ isActive }) => `rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${isActive ? 'bg-fill text-text' : 'text-muted hover:text-text'}`}>
+                        className={({ isActive }) => `whitespace-nowrap rounded-full px-2.5 py-1.5 text-sm font-medium transition-colors xl:px-3 ${isActive ? 'bg-fill text-text' : 'text-muted hover:text-text'}`}>
                         {label}
                     </NavLink>
                 ))}
             </nav>
-            <button onClick={onSearch} aria-label="Search" className="ml-auto flex h-10 items-center gap-2.5 rounded-full border border-border px-3 text-sm text-muted transition hover:border-muted/60 hover:text-text lg:w-60 lg:px-4">
+            <button onClick={onSearch} aria-label="Search" className="ml-auto flex h-10 items-center gap-2.5 rounded-full border border-border px-3 text-sm text-muted transition hover:border-muted/60 hover:text-text xl:w-48 xl:px-4">
                 <Search className="h-4 w-4" />
-                <span className="hidden lg:block">Search anything</span>
-                <kbd className="ml-auto hidden rounded-md bg-fill px-1.5 py-0.5 font-sans text-[11px] lg:block">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+                <span className="hidden xl:block">Search</span>
+                <kbd className="ml-auto hidden rounded-md bg-fill px-1.5 py-0.5 font-sans text-[11px] xl:block">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
             </button>
             <div className="flex items-center">
                 {[['/portfolio', 'Portfolio', PieChart], ['/watchlist', 'Watchlist', Bookmark]].map(([path, label, Icon]) => (

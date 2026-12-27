@@ -1,0 +1,141 @@
+import { checkForecast, forecastNext, STEP } from '../../lib/candles.js';
+import { keyOf, makeOrder, readAccount, valueAccount, whyNot } from '../../lib/desk.js';
+import { estimateOption, fillPrice, LOT } from '../../lib/options.js';
+
+/** Steps in which a past candle is drawn again */
+export const TICKS = 12;
+
+/**
+ * Where the price is at a step of a candle. Only its four prices are known, so the way between them is
+ * made up. Whether the low or the high comes first is as good as random, so that it gives nothing away.
+ */
+export const priceAt = ([time, open, high, low, close], tick) => {
+    const lowFirst = Math.floor(time / STEP) * 2654435761 % 4294967296 < 2147483648;
+    const stops = [open, lowFirst ? low : high, lowFirst ? high : low, close];
+    const place = (Math.min(tick, TICKS) / TICKS) * 3;
+    const part = Math.min(2, Math.floor(place));
+    return stops[part] + (stops[part + 1] - stops[part]) * (place - part);
+};
+
+/** The candle as it looks at a step, or null before it has started */
+export const candleAt = (candle, tick) => {
+    if (tick <= 0) return null;
+    const prices = Array.from({ length: tick + 1 }, (_, i) => priceAt(candle, i));
+    return [candle[0], candle[1], Math.max(...prices), Math.min(...prices), tick >= TICKS ? candle[4] : prices.at(-1)];
+};
+
+// ===== The guessing game =====
+
+export const NEW_GAME = { call: null, last: null, you: { right: 0, total: 0 }, model: { right: 0, total: 0 }, streak: 0 };
+
+/** Counts a call once its candle has closed. The model's guess counts only where someone made one too. */
+export const finishCall = (game, forecast, candle) => {
+    if (!game.call || !forecast) return { ...game, call: null };
+    const close = candle[4];
+    if (close === forecast.from) return { ...game, call: null, last: null }; // Neither up nor down
+    const wentUp = close > forecast.from;
+    const isRight = (game.call === 'up') === wentUp;
+    const { isRight: modelRight } = checkForecast(forecast, candle);
+    return {
+        call: null, last: { isRight, wentUp }, streak: isRight ? game.streak + 1 : 0,
+        you: { right: game.you.right + isRight, total: game.you.total + 1 },
+        model: modelRight === null ? game.model : { right: game.model.right + modelRight, total: game.model.total + 1 }
+    };
+};
+
+// ===== Living through a past day =====
+
+/** A new session on a day from the server, before trading starts */
+export const startReplay = () => ({ index: 0, tick: 0, orders: [], exits: {}, marks: [], track: [[0, 0]], ranges: new Map(), forecast: null, game: NEW_GAME, isDone: false });
+
+/** What the clock, the index and the VIX say at this moment of the session */
+export const readMoment = (day, { index, tick }) => {
+    const { candles, vix } = day;
+    const isOver = index >= candles.length;
+    const candle = candles[Math.min(index, candles.length - 1)];
+    return {
+        time: isOver ? candle[0] + STEP : candle[0] + (tick / TICKS) * STEP,
+        spot: isOver ? candle[4] : tick ? priceAt(candle, tick) : index ? candles[index - 1][4] : candle[1],
+        vix: vix[Math.max(0, index - 1)] ?? vix.find(Boolean)
+    };
+};
+
+const isTradingOn = (day) => (day.dates ??= new Set(day.calendar), (date) => day.dates.has(date));
+
+/** An option at this moment, worked out from the index and the VIX */
+export const quote = (day, state, { kind, strike, expiry }) => estimateOption({ kind, strike, expiry, ...readMoment(day, state), isTrading: isTradingOn(day) });
+
+export const readMoney = (day, state) => valueAccount(readAccount(state.orders), position => quote(day, state, position).price, readMoment(day, state).spot);
+
+/** Places orders together, or returns why not as { error } */
+export const placeOrders = (day, state, legs, exits = null) => {
+    const { time, spot } = readMoment(day, state);
+    const orders = [...state.orders];
+    // Bought options first, as they lower the money that sold ones need
+    for (const { side, kind, strike, expiry, units, reason } of [...legs].sort((a, b) => (a.side === 'buy' ? 0 : 1) - (b.side === 'buy' ? 0 : 1))) {
+        const order = makeOrder({ kind, strike, expiry, side, units, price: fillPrice(quote(day, state, { kind, strike, expiry }).price, side), time });
+        const error = whyNot(orders, order, spot);
+        if (error) return { error };
+        orders.push({ ...order, reason });
+    }
+    const candle = day.candles[Math.min(state.index, day.candles.length - 1)][0];
+    const next = { ...state, orders, marks: [...state.marks, ...legs.map(({ side }) => ({ time: candle, side }))] };
+    if (exits && (exits.stop || exits.target)) next.exits = { ...state.exits, [keyOf(legs[0])]: exits };
+    return next;
+};
+
+const closing = (position, reason) => ({ ...position, side: position.units > 0 ? 'sell' : 'buy', units: Math.abs(position.units), reason });
+
+/** Which open positions have reached their stop-loss or target. `open` have a price. */
+export const findExits = (open, exits) => open.flatMap(position => {
+    const { stop, target } = exits[position.key] || {};
+    if (position.price === null) return [];
+    const isBought = position.units > 0;
+    if (stop && (isBought ? position.price <= stop : position.price >= stop)) return [closing(position, 'stop-loss')];
+    if (target && (isBought ? position.price >= target : position.price <= target)) return [closing(position, 'target')];
+    return [];
+});
+
+export const closePositions = (day, state, positions, reason) => (positions.length ? placeOrders(day, state, positions.map(position => closing(position, reason))) : state);
+
+/** One step further. Candles close, calls are counted, and stop-losses and targets are kept. */
+export const advance = (day, state, model) => {
+    if (state.isDone) return state;
+    let next = { ...state, tick: state.tick + 1 };
+    if (next.tick >= TICKS) {
+        const candle = day.candles[state.index];
+        const seen = day.candles.slice(0, state.index + 1);
+        next = { ...next, index: state.index + 1, tick: 0, game: finishCall(state.game, state.forecast, candle), forecast: forecastNext(seen, day.sizes, model) };
+        if (next.forecast) next.ranges = new Map(state.ranges).set(next.forecast.time, next.forecast);
+    }
+    if (Object.keys(next.exits).length) {
+        const reached = findExits(readMoney(day, next).open, next.exits);
+        if (reached.length) next = placeOrders(day, next, reached);
+    }
+    if (next.index >= day.candles.length) {
+        next = { ...closePositions(day, next, readAccount(next.orders).open, 'end of the day'), isDone: true, forecast: null };
+    }
+    if (next.tick === 0) next.track = [...next.track, [next.index, readMoney(day, next).gain]];
+    return next;
+};
+
+export const unitsOf = (lots) => lots * LOT;
+
+// ===== Earlier sessions, kept in this browser =====
+
+const STATS_KEY = 'tradeSessions';
+const KEPT = 200;
+
+export const readSessions = () => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(STATS_KEY));
+        return Array.isArray(saved) ? saved : [];
+    } catch {
+        return [];
+    }
+};
+export const saveSession = (session) => {
+    const sessions = [...readSessions(), session].slice(-KEPT);
+    localStorage.setItem(STATS_KEY, JSON.stringify(sessions));
+    return sessions;
+};

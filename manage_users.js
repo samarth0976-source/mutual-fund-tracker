@@ -5,6 +5,7 @@ import bcrypt from 'bcrypt';
 import Alert from './models/Alert.js';
 import AlertSetting from './models/AlertSetting.js';
 import ContactMessage from './models/ContactMessage.js';
+import PaperOrder from './models/PaperOrder.js';
 import PortfolioEntry from './models/PortfolioEntry.js';
 import PushDevice from './models/PushDevice.js';
 import TradePlan from './models/TradePlan.js';
@@ -105,7 +106,7 @@ const deleteUser = async () => {
 
     if (confirm.toLowerCase() === 'yes') {
         const user = await User.findOne({ email });
-        if (user && await createUserStore({ User, userData: [Watchlist, PortfolioEntry, TradePlan, ContactMessage, Alert, AlertSetting, PushDevice] }).deleteAccount(user.id)) {
+        if (user && await createUserStore({ User, userData: [Watchlist, PortfolioEntry, TradePlan, ContactMessage, Alert, AlertSetting, PushDevice, PaperOrder] }).deleteAccount(user.id)) {
             console.log(`🗑️  User ${email} deleted.`);
         } else {
             console.log("❌ User not found.");
