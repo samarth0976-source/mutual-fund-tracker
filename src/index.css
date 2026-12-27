@@ -144,3 +144,8 @@
 }
 .slider::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--surface); border: 2px solid var(--primary); }
 .slider:active::-webkit-slider-thumb { transform: scale(1.15); }
+
+/* The forecast candle breathes a little, as it isn't real yet */
+.forecast-glow { animation: forecast-glow 2.4s ease-in-out infinite; }
+@keyframes forecast-glow { 50% { fill-opacity: 0.28; } }
+@media (prefers-reduced-motion: reduce) { .forecast-glow { animation: none; } }

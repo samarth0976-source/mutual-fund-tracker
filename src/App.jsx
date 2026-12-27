@@ -13,6 +13,7 @@ import Signup from './pages/Signup';
 const Compare = lazy(() => import('./pages/Compare'));
 const Contact = lazy(() => import('./pages/Contact'));
 const Etfs = lazy(() => import('./pages/Etfs'));
+const Trade = lazy(() => import('./pages/Trade'));
 const Finder = lazy(() => import('./pages/Finder'));
 const FundDetails = lazy(() => import('./pages/FundDetails'));
 const IPO = lazy(() => import('./pages/IPO'));
@@ -65,6 +66,7 @@ const App = () => (
                             <Route path="/ipo" element={<IPO />} />
                             <Route path="/ipo/:id" element={<IpoDetails />} />
                             <Route path="/finder" element={<Finder />} />
+                            <Route path="/trade" element={<Trade />} />
                             <Route path="/stocks" element={<Stocks />} />
                             <Route path="/compare" element={<Compare />} />
                             <Route path="/tools" element={<Tools />} />

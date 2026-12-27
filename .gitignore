@@ -122,3 +122,5 @@ Thumbs.db
 
 # User accounts when running without MongoDB
 users.json
+
+__pycache__/
