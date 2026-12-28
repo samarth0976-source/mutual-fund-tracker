@@ -144,7 +144,7 @@ const Replay = () => {
     return (
         <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="max-w-2xl text-sm text-muted">₹5,00,000 of play money, real NIFTY candles, and option prices worked out from the index and the VIX, typically about 5% off the real ones.</p>
+                <p className="max-w-2xl text-sm text-muted">₹5,00,000 of play money, real NIFTY candles, and option prices worked out from the index and the VIX, typically about 5% off the real ones, and 10% or more on some days.</p>
                 <div className="flex items-center gap-2">
                     <button onClick={next} disabled={!dates} className="button-quiet"><Dices className="h-4 w-4" /> Surprise me</button>
                     {dates && <input type="date" aria-label="Choose a day" min={dates[0]} max={dates.at(-1)} value={choice?.isMystery ? '' : choice?.date || ''} onChange={(e) => {

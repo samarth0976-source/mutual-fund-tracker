@@ -8,7 +8,7 @@ import { createTradeRoutes } from '../routes/trade.js';
 import { http } from '../lib/http.js';
 import { createCache } from '../lib/cache.js';
 import { createNifty } from '../lib/nifty.js';
-import { chargesOf, daysLeft, estimateOption, expiryAfter, fillPrice, impliedVolatility, LOT, priceOption } from '../lib/options.js';
+import { chargesOf, daysLeft, estimateOption, expiryAfter, fillPrice, impliedVolatility, LOT, marketForward, priceOption, riskOf } from '../lib/options.js';
 import { advance, candleAt, closePositions, findExits, finishCall, NEW_GAME, placeOrders, priceAt, quote, readMoment, readMoney, startReplay, TICKS } from '../src/utils/replay.js';
 
 const model = JSON.parse(fs.readFileSync(new URL('../lib/models/candles.json', import.meta.url)));
@@ -154,6 +154,20 @@ test('Leaves out the auctions at the end of the day', () => {
     assert.ok(forecastNext(makeDay('2026-12-22').slice(0, 72), before, model));
     const flat = makeDay('2026-12-22').map(([time], i) => [time, i < 69 ? 9 : 100, i < 69 ? 9 : 104, i < 69 ? 9 : 98, i < 69 ? 9 : 101]);
     near(settlementOf(flat), 101, 0.001);
+});
+
+test('Reads the level that options are priced from', () => {
+    // Real prices of 28 December 2026, 10:01, two days before the end, with the index at 25,173.85
+    const pairs = [[25100, 159.35, 40.25], [25200, 92.7, 75.7], [25300, 47.95, 130.3], [25400, null, 210]];
+    const forward = marketForward(pairs, 25173.85);
+    near(forward, 25217.65, 0.01);
+    const base = { strike: 25200, spot: 25173.85, time: at('2026-12-28', '10:01'), expiry: '2026-12-29' };
+    const [call, put] = [riskOf({ ...base, kind: 'CE', price: 92.7, forward }), riskOf({ ...base, kind: 'PE', price: 75.7, forward })];
+    near(call.volatility, put.volatility, 0.002);
+    near(call.delta - put.delta, 1, 0.01);
+    assert.ok(Math.abs(riskOf({ ...base, kind: 'CE', price: 92.7 }).volatility - riskOf({ ...base, kind: 'PE', price: 75.7 }).volatility) > 0.03, 'the index alone gets it wrong');
+    assert.equal(marketForward([[25200, 900, 10]], 25173.85), null, 'an old price');
+    assert.equal(marketForward([[25200, null, 10]], 25173.85), null);
 });
 
 // ===== Past days =====
