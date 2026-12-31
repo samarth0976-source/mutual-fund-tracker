@@ -1,6 +1,7 @@
 /*
- * Vercel calls this twice a day, as set in vercel.json. It wakes the free backend, which then looks for
- * alerts to send. Waking can take a minute, but the backend goes on without us once the request arrives.
+ * Vercel calls this at the times in vercel.json: every hour of a trading day from 7:30 am, and twice in the
+ * afternoon of every day. It wakes the free backend, which then looks for alerts to send, and stays awake by
+ * itself until trading is over. Waking can take a minute, but the backend goes on without us once the request arrives.
  */
 const BACKEND = 'https://mutual-fund-tracker-t0ax.onrender.com';
 

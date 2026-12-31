@@ -57,9 +57,11 @@ Tests need no network. To also test MongoDB storage, point `MONGODB_TEST_URI` at
   `CASHFREE_APP_ID`, `CASHFREE_SECRET` and, for AI analysis, `GEMINI_API_KEY`. The `Dockerfile` also works.
 - **Website (Vercel):** build `npm run build`, output `dist`. Set `VITE_BACKEND_URL` to the backend's address.
 
-Render's free plan sleeps when nobody visits. `vercel.json` therefore calls `api/wake.js` twice a day, which wakes the
-backend to check for alerts. Change the address in that file if yours is different. With a plan that never sleeps, the
-backend checks every 15 minutes by itself.
+Render's free plan sleeps after 15 minutes without visits. `vercel.json` therefore calls `api/wake.js` every hour from
+7:30 am on weekdays, and twice in the afternoon of every day. In between, the backend visits itself every 10 minutes until
+45 minutes after trading, but not on holidays. That takes about 190 of the 750 free hours a month. While awake it checks
+for alerts, forecasts each NIFTY candle, and saves real option prices. Change the address in `api/wake.js` if yours is
+different.
 
 `GET /api/status` on the backend shows which parts are set up. `/sitemap.xml` lists every public page for search engines.
 `vercel.json` passes it on to the backend, so change the address there and in `public/robots.txt` if yours is different.
@@ -111,10 +113,10 @@ predicted?" shows the results as they are. The candles used, from April 2017 to 
 | --- | --- |
 | Fund list, returns, ratings, risk, holdings | Groww |
 | Fund NAV history, ISINs | MFAPI |
-| Indices, ETFs, stock prices and ratios | TradingView (up to 15 minutes delayed) |
+| Indices, ETFs, stock prices and ratios | TradingView (up to 15 minutes delayed). Groww steps in for indices |
 | Company results, shareholding, business summary | Groww |
 | Stock and NIFTY 50 price history | Yahoo Finance, then Groww |
-| NIFTY 50 candles, option prices, India VIX | Groww. Option prices of past days are worked out from the index and the VIX |
+| NIFTY 50 candles, option prices, India VIX | Groww. Option prices of past days are the real ones since the end of 2026, saved every 5 minutes. Older ones are worked out from the index and the VIX |
 | IPOs | Groww |
 | News | Groww |
 

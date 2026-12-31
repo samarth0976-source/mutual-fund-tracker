@@ -104,7 +104,7 @@ const Price = ({ option, onClick, isChosen, align, isWorth }) => {
 };
 
 /** The options around the price. `rows` are [{ strike, CE: { price, delta }, PE }], in order of strike. */
-const Chain = ({ rows, spot, expected, days, expiries, expiry, onExpiry, ticket, onPick }) => {
+const Chain = ({ rows, spot, expected, days, expiries, expiry, onExpiry, isReal, ticket, onPick }) => {
     const list = useRef(null);
     const middle = strikeNear(spot);
     const wasMiddle = useRef(null);
@@ -125,7 +125,7 @@ const Chain = ({ rows, spot, expected, days, expiries, expiry, onExpiry, ticket,
                     {expiries.map(date => <option key={date} value={date}>Ends {label(date)}</option>)}
                 </select>
             </div>
-            <p className="px-4 pb-3 text-xs text-muted lg:px-5">{days < 1.01 ? 'They end today.' : `${formatNumber(days, 1)} trading days left.`} {expected && `Their prices expect a move of about ${formatNumber(expected, 0)} points either way.`}</p>
+            <p className="px-4 pb-3 text-xs text-muted lg:px-5">{days < 1.01 ? 'They end today.' : `${formatNumber(days, 1)} trading days left.`} {expected && `Their prices expect a move of about ${formatNumber(expected, 0)} points either way.`}{isReal !== undefined && <span className="mt-1 block" data-testid="price-source">{isReal ? <span className="font-medium text-success">Real prices, as they were at the end of each candle</span> : 'Estimated prices'}</span>}</p>
             <div className="grid grid-cols-[1fr_4.5rem_1fr] border-y border-border bg-fill text-xs font-medium text-muted"><span className="px-3 py-1.5">Calls, delta</span><span className="py-1.5 text-center">Strike</span><span className="px-3 py-1.5 text-right">Delta, puts</span></div>
             <div ref={list} className="relative max-h-[330px] overflow-y-auto overscroll-contain" data-testid="chain">
                 {rows.map(({ strike, CE, PE }) => (
@@ -141,7 +141,7 @@ const Chain = ({ rows, spot, expected, days, expiries, expiry, onExpiry, ticket,
 };
 
 /** Choosing options, ready-made trades, and the order itself */
-const OptionPanel = ({ rows, spot, lot, days, expected, expiries, expiry, onExpiry, onPlace, canTrade, why }) => {
+const OptionPanel = ({ rows, spot, lot, days, expected, expiries, expiry, onExpiry, isReal, onPlace, canTrade, why }) => {
     const [ticket, setTicket] = useState(null);
     const prices = useMemo(() => new Map(rows.flatMap(({ strike, CE, PE }) => [[`CE${strike}`, CE?.price], [`PE${strike}`, PE?.price]])), [rows]);
     const priceOf = (kind, strike) => prices.get(kind + strike) ?? null;
@@ -160,7 +160,7 @@ const OptionPanel = ({ rows, spot, lot, days, expected, expiries, expiry, onExpi
                     {STRATEGIES.map(strategy => <button key={strategy.id} onClick={() => choose(strategy)} className="rounded-xl border border-border px-3 py-2 text-left transition hover:border-primary/60 active:scale-[0.98]"><span className="block text-sm font-medium text-text">{strategy.view}</span><span className="block text-xs text-muted">{strategy.name}</span></button>)}
                 </div>
             </section>}
-            <Chain rows={rows} spot={spot} expected={expected} days={days} expiries={expiries} expiry={expiry} onExpiry={(date) => { setTicket(null); onExpiry(date); }} ticket={ticket} onPick={pick} />
+            <Chain rows={rows} spot={spot} expected={expected} days={days} expiries={expiries} expiry={expiry} isReal={isReal} onExpiry={(date) => { setTicket(null); onExpiry(date); }} ticket={ticket} onPick={pick} />
         </div>
     );
 };

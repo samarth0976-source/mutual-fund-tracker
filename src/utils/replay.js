@@ -1,6 +1,6 @@
 import { checkForecast, forecastNext, STEP } from '../../lib/candles.js';
 import { keyOf, makeOrder, readAccount, valueAccount, whyNot } from '../../lib/desk.js';
-import { estimateOption, fillPrice, LOT } from '../../lib/options.js';
+import { estimateOption, fillPrice, LOT, STRIKE_STEP, toTick } from '../../lib/options.js';
 
 /** Steps in which a past candle is drawn again */
 export const TICKS = 12;
@@ -62,8 +62,40 @@ export const readMoment = (day, { index, tick }) => {
 
 const isTradingOn = (day) => (day.dates ??= new Set(day.calendar), (date) => day.dates.has(date));
 
-/** An option at this moment, worked out from the index and the VIX */
-export const quote = (day, state, { kind, strike, expiry }) => estimateOption({ kind, strike, expiry, ...readMoment(day, state), isTrading: isTradingOn(day) });
+/**
+ * How far real prices of an option were from the estimates, whenever a candle of the day closed. Null
+ * without real prices. When it didn't trade, the difference stays as it was.
+ */
+const findGaps = (day, { kind, strike, expiry }) => {
+    const gaps = (day.gaps ??= new Map());
+    const key = `${expiry}:${strike}:${kind}`;
+    if (gaps.has(key)) return gaps.get(key);
+    const real = day.options?.find(item => item.expiry === expiry);
+    const place = real && (strike - real.first) / STRIKE_STEP;
+    const found = (real?.slots || []).map(slot => {
+        const price = slot?.[kind][place];
+        return price ? price - estimateOption({ kind, strike, expiry, spot: slot.spot, vix: slot.vix, time: slot.time, isTrading: isTradingOn(day) }).price : null;
+    });
+    let last = found.find(gap => gap !== null) ?? null;
+    const result = last === null ? null : found.map(gap => (last = gap ?? last));
+    gaps.set(key, result);
+    return result;
+};
+
+/** Whether the prices of an expiry are real ones on this day */
+export const hasRealPrices = (day, expiry) => (day.options?.find(item => item.expiry === expiry)?.slots.filter(Boolean).length || 0) >= day.candles.length - 5;
+
+/**
+ * An option at this moment. Real prices are known for the end of each candle, and its way between them
+ * follows the index. Without them it is worked out from the index and the VIX.
+ */
+export const quote = (day, state, option) => {
+    const estimate = estimateOption({ ...option, ...readMoment(day, state), isTrading: isTradingOn(day) });
+    const gaps = findGaps(day, option);
+    if (!gaps) return estimate;
+    const [before, after] = [gaps[state.index], gaps[Math.min(state.index + 1, gaps.length - 1)]];
+    return { ...estimate, price: toTick(estimate.price + before + (after - before) * (state.tick / TICKS)) };
+};
 
 export const readMoney = (day, state) => valueAccount(readAccount(state.orders), position => quote(day, state, position).price, readMoment(day, state).spot);
 

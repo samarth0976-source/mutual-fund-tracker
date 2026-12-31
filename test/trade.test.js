@@ -6,10 +6,11 @@ import { blockedMoney, limitsOf, makeOrder, payoffOf, readAccount, START_MONEY, 
 import express from 'express';
 import { createTradeRoutes } from '../routes/trade.js';
 import { http } from '../lib/http.js';
+import { createOptionDays, pack, unpack } from '../lib/option-days.js';
 import { createCache } from '../lib/cache.js';
 import { createNifty } from '../lib/nifty.js';
 import { chargesOf, daysLeft, estimateOption, expiryAfter, fillPrice, impliedVolatility, LOT, marketForward, priceOption, riskOf } from '../lib/options.js';
-import { advance, candleAt, closePositions, findExits, finishCall, NEW_GAME, placeOrders, priceAt, quote, readMoment, readMoney, startReplay, TICKS } from '../src/utils/replay.js';
+import { advance, candleAt, closePositions, findExits, finishCall, hasRealPrices, NEW_GAME, placeOrders, priceAt, quote, readMoment, readMoney, startReplay, TICKS } from '../src/utils/replay.js';
 
 const model = JSON.parse(fs.readFileSync(new URL('../lib/models/candles.json', import.meta.url)));
 const at = (date, time) => Date.parse(`${date}T${time}:00+05:30`) / 1000;
@@ -365,5 +366,121 @@ test('Takes live orders, refuses bad ones, and settles options that have ended',
         near(ended.gain, 120 * 65 - ended.charges - (saved.find(order => order.side === 'buy' && !order.isExpiry).price - saved.find(order => order.side === 'sell' && !order.isExpiry).price) * 65, 0.05);
     } finally {
         server.close();
+    }
+});
+
+// ===== Real option prices =====
+
+/** A stand-in for the collection, with only what is used */
+const fakeOptionDays = () => {
+    const docs = new Map();
+    return {
+        docs,
+        findById: (id) => ({ lean: async () => docs.get(id) ?? null }),
+        find: ({ date }) => ({ lean: async () => [...docs.values()].filter(day => (typeof date === 'string' ? day.date === date : day.date >= date.$gte)) }),
+        updateOne: async ({ _id }, { $setOnInsert, $set }) => {
+            const day = docs.get(_id) || { _id, ...$setOnInsert, slots: {} };
+            for (const [key, value] of Object.entries($set)) day.slots[key.replace('slots.', '')] = value;
+            docs.set(_id, day);
+        }
+    };
+};
+
+test('Packs option prices without changing them', () => {
+    assert.deepEqual(unpack(pack([0.05, 101.35, 0, null, 2999.95])), [0.05, 101.35, 0, 0, 2999.95]);
+    assert.equal(pack([1, 2]).length, 4);
+});
+
+test('Saves real option prices when a candle has closed', async () => {
+    const OptionDay = fakeOptionDays();
+    const clock = { now: at('2026-12-22', '10:00') + 8 };
+    const market = { spot: 25010, price: 100, volume: 10 };
+    const days = createOptionDays({
+        OptionDay, isReady: () => true, clock: () => clock.now, getExpiries: async () => ['2026-12-15', '2026-12-22', '2026-12-29', '2027-01-05'],
+        getContracts: async () => ({ spot: market.spot, contracts: [
+            { id: 'A', kind: 'CE', strike: 25000, price: market.price, volume: market.volume }, { id: 'B', kind: 'PE', strike: 25000, price: 80, volume: 5 },
+            { id: 'C', kind: 'CE', strike: 40000, price: 1, volume: 5 }
+        ] })
+    });
+    const save = async (time, late = 8) => {
+        clock.now = at('2026-12-22', time) + late;
+        await days.saveNow({ vix: 14 });
+    };
+    await save('10:00');
+    assert.deepEqual([...OptionDay.docs.keys()], ['2026-12-22:2026-12-22', '2026-12-22:2026-12-29'], 'the two that end next');
+    const slotsOf = () => OptionDay.docs.get('2026-12-22:2026-12-22').slots;
+    assert.deepEqual(Object.keys(slotsOf()), ['9']);
+    market.price = 111;
+    await save('10:01');
+    await save('10:04', 40);
+    assert.deepEqual(Object.keys(slotsOf()), ['9'], 'not in the middle of a candle');
+    Object.assign(market, { spot: 25400, volume: 12 });
+    await save('10:05');
+    await save('15:30', 20);
+    await save('15:35');
+    assert.deepEqual(Object.keys(slotsOf()), ['9', '10', '75'], 'the last one just after trading, and none later');
+    const prices = (slot) => unpack(slotsOf()[slot].prices);
+    assert.deepEqual([prices(9)[30], prices(9)[91], prices(10)[30], prices(10)[91]], [100, 80, 111, 0], 'the same strikes all day, and nothing for an option that did not trade');
+    assert.equal(prices(9).filter(Boolean).length, 2);
+});
+
+test('Fills gaps from the history of options that still trade', async () => {
+    const OptionDay = fakeOptionDays();
+    const adapter = http.defaults.adapter;
+    const asked = [];
+    http.defaults.adapter = async (config) => {
+        asked.push(config.url.split('/').at(-1));
+        const candles = ['2026-12-29', '2026-12-30'].flatMap(date => makeDay(date).filter((_, i) => i !== 5).map(([time], i) => [time, 50 + i, 0, 0, 51 + i, 9]));
+        return { data: { candles }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+    try {
+        const history = new Map(['2026-12-29', '2026-12-30'].map(date => [date, { candles: makeDay(date), vix: Array(75).fill(14) }]));
+        const saved = pack(Array(122).fill(7));
+        await OptionDay.updateOne({ _id: '2026-12-30:2027-01-05' }, { $setOnInsert: { date: '2026-12-30', expiry: '2027-01-05', first: 23500 }, $set: { 'slots.3': { spot: 25000, vix: 14, time: 1, prices: saved } } });
+        const days = createOptionDays({
+            OptionDay, isReady: () => true, clock: () => at('2026-12-31', '08:00'), getExpiries: async () => ['2027-01-05'],
+            getContracts: async () => ({ spot: 25000, contracts: [{ id: 'A', kind: 'CE', strike: 25000 }, { id: 'B', kind: 'PE', strike: 25000 }, { id: 'FAR', kind: 'CE', strike: 40000 }] })
+        });
+        const isTrading = (date) => !['2026-12-25'].includes(date) && ![0, 6].includes(new Date(date).getUTCDay());
+        assert.equal(await days.fillGaps(history, isTrading), 2);
+        assert.deepEqual(asked, ['A', 'B'], 'one request for each option, and none for far away ones');
+        assert.equal(await days.fillGaps(history, isTrading), 0, 'once a day is enough');
+        assert.deepEqual([...OptionDay.docs.keys()].sort(), ['2026-12-29:2027-01-05', '2026-12-30:2027-01-05'], 'options that have ended are gone');
+        const [day] = await days.read('2026-12-30');
+        assert.deepEqual([day.slots[0].CE[30], day.slots[1].CE[30], day.slots[3].CE[30], day.slots[6]], [50, 51, 7, null], 'what was saved live stays');
+        assert.equal(day.slots[75].PE[30], 51 + 73);
+    } finally {
+        http.defaults.adapter = adapter;
+    }
+});
+
+test('Uses real option prices on a past day, and says so', () => {
+    const day = past();
+    const option = { kind: 'CE', strike: 25000, expiry: '2026-12-29' };
+    const moment = (index, tick = 0) => ({ ...startReplay(), index, tick });
+    const plain = past();
+    const estimate = (index, tick) => quote(plain, moment(index, tick), option).price;
+    const slots = Array.from({ length: 76 }, (_, i) => {
+        const { spot, vix, time } = readMoment(day, moment(i));
+        return i === 20 ? null : { spot, vix, time, CE: [0, i === 11 ? 0 : estimate(i) + (i >= 12 ? 30 : 10)], PE: [0, 0] };
+    });
+    day.options = [{ expiry: '2026-12-29', first: 24950, slots }];
+    near(quote(day, moment(10), option).price, estimate(10) + 10, 0.051);
+    near(quote(day, moment(11), option).price, estimate(11) + 10, 0.051); // It didn't trade, so the difference stays
+    near(quote(day, moment(11, TICKS / 2), option).price, estimate(11, TICKS / 2) + 20, 0.051); // Half way to the next
+    near(quote(day, moment(20), option).price, estimate(20) + 30, 0.051);
+    near(quote(day, moment(75), option).price, estimate(75) + 30, 0.051);
+    assert.equal(quote(day, moment(10), { ...option, kind: 'PE' }).price, quote(plain, moment(10), { ...option, kind: 'PE' }).price, 'an estimate where there is nothing real');
+    assert.deepEqual([hasRealPrices(day, '2026-12-29'), hasRealPrices(day, '2026-12-22'), hasRealPrices(plain, '2026-12-29')], [true, false, false]);
+});
+
+test('Knows when the server has to be awake', async () => {
+    for (const [date, time, expected] of [['2026-12-24', '07:00', false], ['2026-12-24', '08:00', true], ['2026-12-24', '11:00', true], ['2026-12-24', '15:50', true], ['2026-12-24', '16:30', false], ['2026-12-26', '11:00', false], ['2026-12-25', '11:00', false]]) {
+        const { nifty, restore } = setUp(at(date, time));
+        try {
+            assert.equal(await nifty.isNeeded(), expected, `${date} ${time}`);
+        } finally {
+            restore();
+        }
     }
 });
