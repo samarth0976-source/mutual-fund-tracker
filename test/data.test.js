@@ -363,3 +363,38 @@ test('The sitemap lists what anyone can open, even when a source fails', async (
     assert.ok(!paths.some(path => /portfolio|watchlist|profile|payment/.test(path)));
     assert.match(toSitemap('https://example.com', ['/a?b&c']), /<loc>https:\/\/example\.com\/a\?b&amp;c<\/loc>/);
 });
+
+test('Index prices come from a second source when the first refuses', async () => {
+    const adapter = http.defaults.adapter;
+    const asked = { first: 0, second: 0 };
+    http.defaults.adapter = async (config) => {
+        if (config.url.includes('tradingview')) {
+            asked.first++;
+            throw Object.assign(new Error('Request failed with status code 403'), { isAxiosError: true, response: { status: 403 } });
+        }
+        asked.second++;
+        const data = config.url.includes('/NSE/segment/CASH/NIFTYJR/') ? { value: 0, close: 0 } : { value: 110, close: 100 };
+        return { data, status: 200, statusText: 'OK', headers: {}, config };
+    };
+    try {
+        const market = createMarket(createCache());
+        const { value } = await market.getIndices();
+        assert.deepEqual(value[0], { ticker: 'NSE:NIFTY', symbol: 'NIFTY', exchange: 'NSE', name: 'NIFTY 50', price: 110, change: 10, changePercent: value[0].changePercent });
+        assert.ok(Math.abs(value[0].changePercent - 10) < 1e-9);
+        assert.equal(value.length, 9, 'without one it lacks and one without a price');
+        assert.deepEqual(asked, { first: 1, second: 10 });
+        const now = Date.now;
+        try {
+            Date.now = () => now() + 5 * 60 * 1000;
+            await market.getIndices();
+            assert.equal(asked.first, 1, 'the first one gets a rest');
+            Date.now = () => now() + 11 * 60 * 1000;
+            await market.getIndices();
+            assert.equal(asked.first, 2, 'and is tried again later');
+        } finally {
+            Date.now = now;
+        }
+    } finally {
+        http.defaults.adapter = adapter;
+    }
+});

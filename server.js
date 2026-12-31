@@ -49,6 +49,7 @@ let AlertSetting = null;
 let PushDevice = null;
 let NiftyForecast = null;
 let PaperOrder = null;
+let OptionDay = null;
 
 if (useMongo) {
     // Fail quickly while disconnected instead of leaving requests waiting
@@ -57,18 +58,18 @@ if (useMongo) {
     mongoose.set('autoIndex', false);
     mongoose.set('autoCreate', false);
 
-    [User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, Snapshot, FinderList, Alert, AlertSetting, PushDevice, NiftyForecast, PaperOrder] = (await Promise.all([
+    [User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, Snapshot, FinderList, Alert, AlertSetting, PushDevice, NiftyForecast, PaperOrder, OptionDay] = (await Promise.all([
         import('./models/User.js'), import('./models/Watchlist.js'), import('./models/ContactMessage.js'), import('./models/PortfolioEntry.js'),
         import('./models/TradePlan.js'), import('./models/Snapshot.js'), import('./models/FinderList.js'),
         import('./models/Alert.js'), import('./models/AlertSetting.js'), import('./models/PushDevice.js'),
-        import('./models/NiftyForecast.js'), import('./models/PaperOrder.js')
+        import('./models/NiftyForecast.js'), import('./models/PaperOrder.js'), import('./models/OptionDay.js')
     ])).map(module => module.default);
 
     const connect = async () => {
         try {
             await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
             console.log('✅ Connected to MongoDB');
-            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, FinderList, Alert, AlertSetting, PushDevice, NiftyForecast, PaperOrder].map(model => model.createIndexes()))
+            await Promise.all([User, Watchlist, ContactMessage, PortfolioEntry, TradePlan, FinderList, Alert, AlertSetting, PushDevice, NiftyForecast, PaperOrder, OptionDay].map(model => model.createIndexes()))
                 .catch(error => console.error('Could not build indexes:', error.message));
         } catch (error) {
             console.error('❌ MongoDB connection failed, retrying in 30 seconds:', error.message);
@@ -127,7 +128,7 @@ const cache = createCache(redis);
 const market = createMarket(cache);
 const funds = createFunds(cache, market);
 const ipos = createIpos(cache);
-const nifty = createNifty({ cache, Snapshot, NiftyForecast, isReady: isConnected });
+const nifty = createNifty({ cache, Snapshot, NiftyForecast, OptionDay, isReady: isConnected });
 const holdings = createHoldings({ PortfolioEntry, funds, market });
 const finder = createFinder({ funds, market, ipos, holdings, Snapshot, FinderList, isReady: isConnected });
 const ai = createAi({ cache, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-flash-latest' });
@@ -258,11 +259,22 @@ app.use((error, req, res, next) => {
     });
 });
 
-// While the server is awake. Vercel wakes it twice a day for the rest.
+// While the server is awake. Vercel wakes it at the times in vercel.json for the rest.
 if (alerts) setInterval(() => alerts.check().catch(error => console.error('Alerts failed:', error.message)), 15 * 60 * 1000).unref();
 
 // Forecasts are saved before their candle, so the record can't be made up
 setInterval(() => nifty.watch().catch(error => console.warn('NIFTY forecast failed:', error.message)), 20 * 1000).unref();
+
+// Real option prices of days that this server slept through
+const fillGaps = () => nifty.fillGaps().then(count => count && console.log(`Option prices: filled ${count} lists`), error => console.warn('Option prices could not be filled:', error.message));
+setInterval(fillGaps, 3 * 60 * 1000).unref();
+
+// Render's free plan puts a server to sleep after 15 minutes without visits. During trading, visit ourselves.
+if (env.RENDER_EXTERNAL_URL) {
+    setInterval(async () => {
+        if (await nifty.isNeeded().catch(() => false)) await fetch(`${env.RENDER_EXTERNAL_URL}/health`, { signal: AbortSignal.timeout(30 * 1000) }).catch(() => {});
+    }, 10 * 60 * 1000).unref();
+}
 
 const port = env.PORT || 3001;
 app.listen(port, () => console.log(`Server running on port ${port}`));

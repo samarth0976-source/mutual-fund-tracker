@@ -7,7 +7,7 @@ import Desk from '../../components/trade/Desk';
 import { LoadError, Modal, Skeleton } from '../../components/ui';
 import { useApi } from '../../hooks/useApi';
 import { formatDate, formatGain, formatMoney, formatNumber } from '../../utils/format';
-import { advance, candleAt, closePositions, placeOrders, quote, readMoment, readMoney, readSessions, saveSession, startReplay, TICKS, unitsOf } from '../../utils/replay';
+import { advance, candleAt, closePositions, hasRealPrices, placeOrders, quote, readMoment, readMoney, readSessions, saveSession, startReplay, TICKS, unitsOf } from '../../utils/replay';
 
 const SPEEDS = [['1x', 700], ['3x', 230], ['10x', 70], ['30x', 24]]; // Milliseconds for each of the 12 steps
 const STRIKES = 12; // On each side
@@ -104,7 +104,7 @@ const Session = ({ day, isMystery, onNext }) => {
         <>
             <Desk
                 market={{ candles: closed, forming, forecast: state.forecast, ranges: state.ranges, today, price: spot, change: (spot / day.previous.at(-1)[4] - 1) * 100, vix, clock: clockOf(time), progress: state.tick / TICKS }}
-                options={{ rows, lot: LOT, days, expected, expiries: day.expiries, expiry, onExpiry: setExpiry }}
+                options={{ rows, lot: LOT, days, expected, expiries: day.expiries, expiry, onExpiry: setExpiry, isReal: hasRealPrices(day, expiry) }}
                 trading={{
                     account: money, exits: state.exits, marks: state.marks, track: state.track, canTrade: !state.isDone, why: 'This day is over',
                     orders: state.orders.map((order, i) => ({ ...order, id: i, when: clockOf(order.time) })).reverse(), onPlace: place,
@@ -128,7 +128,7 @@ const Session = ({ day, isMystery, onNext }) => {
 
 const pickFrom = (dates, not) => {
     const others = dates.filter(date => date !== not);
-    return others[Math.floor(Math.random() * others.length)];
+    return others[Math.floor(Math.random() * others.length)] || not;
 };
 
 /** Living through a past day again, candle by candle */
@@ -138,15 +138,16 @@ const Replay = () => {
     const dates = list.data?.dates;
     if (dates && !choice) setChoice({ date: pickFrom(dates), isMystery: true, round: 0 });
     const { data: day, error, loading, reload } = useApi(choice ? `/nifty/day/${choice.date}` : null);
-    const next = () => setChoice({ date: pickFrom(dates, choice.date), isMystery: true, round: choice.round + 1 });
+    const next = (from = dates) => setChoice({ date: pickFrom(from, choice.date), isMystery: true, round: choice.round + 1 });
 
     if (!dates && list.error && !list.loading) return <section className="card"><LoadError error={list.error} onRetry={list.reload} /></section>;
     return (
         <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="max-w-2xl text-sm text-muted">₹5,00,000 of play money, real NIFTY candles, and option prices worked out from the index and the VIX, typically about 5% off the real ones, and 10% or more on some days.</p>
-                <div className="flex items-center gap-2">
-                    <button onClick={next} disabled={!dates} className="button-quiet"><Dices className="h-4 w-4" /> Surprise me</button>
+                <p className="max-w-2xl text-sm text-muted">₹5,00,000 of play money and real NIFTY candles. Option prices are real on days since the end of 2026. Before that they are worked out from the index and the VIX, typically about 5% off, and 10% or more on some days.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                    <button onClick={() => next()} disabled={!dates} className="button-quiet"><Dices className="h-4 w-4" /> Surprise me</button>
+                    {list.data?.real?.length > 0 && <button onClick={() => next(list.data.real)} className="button-quiet">Real option prices</button>}
                     {dates && <input type="date" aria-label="Choose a day" min={dates[0]} max={dates.at(-1)} value={choice?.isMystery ? '' : choice?.date || ''} onChange={(e) => {
                         // Weekends and holidays go to the trading day before
                         const date = dates.findLast(item => item <= e.target.value);
@@ -154,7 +155,7 @@ const Replay = () => {
                     }} className="field !w-auto !rounded-full !py-2 text-sm" />}
                 </div>
             </div>
-            {day ? <Session key={`${choice.date}:${choice.round}`} day={day} isMystery={choice.isMystery} onNext={next} />
+            {day ? <Session key={`${choice.date}:${choice.round}`} day={day} isMystery={choice.isMystery} onNext={() => next()} />
                 : error && !loading ? <section className="card"><LoadError error={error} onRetry={reload} /></section>
                     : <div className="grid gap-5 xl:grid-cols-[1fr_380px]"><Skeleton className="h-[560px]" /><Skeleton className="h-[560px]" /></div>}
         </div>
