@@ -225,7 +225,7 @@ const Dashboard = () => {
 
             <div className={isVisitor ? '' : 'grid gap-5 lg:grid-cols-2 lg:gap-6'}>
                 {!isVisitor && <Entrance to="/finder" icon={Compass} title="What to buy">A plan with exact amounts for your needs, the best ranked funds, and shares rated Buy, Hold or Avoid</Entrance>}
-                <Entrance to="/trade" icon={ChartNoAxesCombined} title="Trade lab">Practise NIFTY options with play money on real past days, and try to beat a model at calling the next candle</Entrance>
+                <Entrance to="/trade" icon={ChartNoAxesCombined} title="Trade lab">Live through the March 2020 crash or an election day with play money, and try to beat a model at calling the next candle</Entrance>
             </div>
 
             <nav aria-label="Fund collections" className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-6 lg:px-0">
