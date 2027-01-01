@@ -5,13 +5,15 @@ import { checkForecast, cleanCandles, dateOf, describeCandles, forecastNext, lea
 import { blockedMoney, limitsOf, makeOrder, payoffOf, readAccount, START_MONEY, STRATEGIES, valueAccount, whyNot } from '../lib/desk.js';
 import express from 'express';
 import { createTradeRoutes } from '../routes/trade.js';
+import { FAMOUS_DAYS } from '../src/data/famous-days.js';
 import { http } from '../lib/http.js';
 import { createOptionDays, pack, unpack } from '../lib/option-days.js';
 import { createCache } from '../lib/cache.js';
 import { createNifty } from '../lib/nifty.js';
 import { chargesOf, daysLeft, estimateOption, expiryAfter, fillPrice, impliedVolatility, LOT, marketForward, priceOption, riskOf } from '../lib/options.js';
-import { advance, candleAt, closePositions, findExits, finishCall, hasRealPrices, NEW_GAME, placeOrders, priceAt, quote, readMoment, readMoney, startReplay, TICKS } from '../src/utils/replay.js';
+import { advance, candleAt, closePositions, findExits, finishCall, hasRealPrices, isHalted, NEW_GAME, placeOrders, priceAt, quote, readMoment, readMoney, startReplay, TICKS } from '../src/utils/replay.js';
 
+const famousCandles = JSON.parse(fs.readFileSync(new URL('../src/data/famous-candles.json', import.meta.url))).days;
 const model = JSON.parse(fs.readFileSync(new URL('../lib/models/candles.json', import.meta.url)));
 const at = (date, time) => Date.parse(`${date}T${time}:00+05:30`) / 1000;
 const near = (a, b, by = 0.01) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
@@ -483,4 +485,46 @@ test('Knows when the server has to be awake', async () => {
             restore();
         }
     }
+});
+
+// ===== Famous days =====
+
+test('Every famous day can be lived through', () => {
+    assert.equal(new Set(FAMOUS_DAYS.map(({ date }) => date)).size, FAMOUS_DAYS.length);
+    assert.deepEqual(Object.keys(famousCandles), FAMOUS_DAYS.map(({ date }) => date), 'run research/famous-days.mjs again');
+    for (const { date, kind, title, before, after, source, halt } of FAMOUS_DAYS) {
+        const day = famousCandles[date];
+        assert.ok(!/crash|rally|record|worst|best/i.test(`${kind} ${title}`), `${date} gives nothing away`);
+        assert.ok(kind && title && before.length > 60 && after.length > 60 && source[1].startsWith('https://'), date);
+        assert.equal(day.candles.length, 75, date);
+        assert.equal(day.vix.length, 75);
+        assert.ok(day.vix.every(value => value > 9 && value < 90), date);
+        assert.ok(day.candles.every(([time, open, high, low, close], i) => dateOf(time) === date && high >= Math.max(open, close) && low <= Math.min(open, close) && time === day.candles[0][0] + i * 300), date);
+        assert.ok(day.expiries[0] >= date && day.expiries[1] > day.expiries[0] && day.expiries.every(expiry => day.calendar.includes(expiry)), date);
+        assert.equal(day.candles.some((_, index) => isHalted(day, { index })), Boolean(halt), date);
+
+        let state = run(day, startReplay(), TICKS);
+        assert.ok(state.forecast, `${date} has forecasts`);
+        const strike = Math.round(day.candles[0][4] / 50) * 50;
+        state = placeOrders(day, state, [{ side: 'buy', kind: 'CE', strike, expiry: day.expiries[0], units: 65 }, { side: 'buy', kind: 'PE', strike, expiry: day.expiries[0], units: 65 }]);
+        assert.equal(state.orders?.length, 2, date);
+        state = run(day, state, TICKS * 75);
+        assert.ok(state.isDone && state.orders.length === 4 && Number.isFinite(readMoney(day, state).gain), date);
+    }
+});
+
+test('Nobody can trade while trading is stopped', () => {
+    const day = famousCandles['2020-03-23'];
+    const option = { side: 'buy', kind: 'PE', strike: 7900, expiry: '2020-03-26', units: 65 };
+    let state = placeOrders(day, startReplay(), [option], { stop: 1, target: quote(day, startReplay(), option).price * 1.02 });
+    state.exits = {};
+    while (!isHalted(day, state)) state = run(day, state, 1);
+    assert.equal(dateOf(day.candles[state.index][0]) && minuteOf(day.candles[state.index][0]), 10 * 60);
+    assert.match(placeOrders(day, state, [option]).error, /stopped for everyone/);
+    const before = state.orders.length;
+    state = run(day, { ...state, exits: { [readMoney(day, state).open[0].key]: { target: 1 } } }, TICKS);
+    assert.equal(state.orders.length, before, 'not even a target is kept');
+    while (isHalted(day, state)) state = run(day, state, 1);
+    assert.equal(minuteOf(day.candles[state.index][0]), 10 * 60 + 55);
+    assert.equal(run(day, state, 1).orders.length, before + 1, 'but at once when it opens again');
 });

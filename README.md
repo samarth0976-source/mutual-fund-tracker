@@ -8,7 +8,7 @@ Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in th
 - **What to buy:** a plan with exact amounts for someone's time, risk and aim, that takes their portfolio into account. Funds
   ranked within their type, 500 shares rated Buy, Hold or Avoid with a target and stop-loss, and a verdict on open IPOs.
   Every rule was tested on years it hadn't seen, and what it suggests is recorded every week for everyone to check.
-- **Trade lab:** NIFTY 50 options with play money. Live through real past days candle by candle, with a tested forecast of how
+- **Trade lab:** NIFTY 50 options with play money. Live through real past days candle by candle, or through 15 famous ones, with a tested forecast of how
   big the next 5-minute candle will be, and a game against the model. The live market has the same forecast, and every one is
   saved before its candle for a public record. Live practice is off unless `LIVE_PRACTICE` is set.
 - **Funds:** filters, charts, risk ratios, rolling and monthly returns, holdings, and up to four funds side by side.
@@ -91,6 +91,13 @@ It learns from five random years and is tested on the other five, 20 times. The 
 direction barely can (52% right, where a coin gets 50%), which is far too little to pay for the costs. The page "Can it be
 predicted?" shows the results as they are. The candles used, from April 2017 to December 2026, came from
 [technovusin/nifty50-historical-data](https://github.com/technovusin/nifty50-historical-data) (MIT), joined to 5 minutes.
+
+The famous days are described in `src/data/famous-days.js`. After a change there, collect their candles again from the same
+file. The second file, with the India VIX in the same form, is only for days of which every 5 minutes are known:
+
+```bash
+node research/famous-days.mjs candles.json vix.json
+```
 
 ## How it is organised
 

@@ -99,8 +99,12 @@ export const quote = (day, state, option) => {
 
 export const readMoney = (day, state) => valueAccount(readAccount(state.orders), position => quote(day, state, position).price, readMoment(day, state).spot);
 
+/** Whether trading is stopped for everyone at this moment, as after a fall of 10% */
+export const isHalted = (day, { index }) => Boolean(day.candles[index]) && day.candles[index][2] === day.candles[index][3];
+
 /** Places orders together, or returns why not as { error } */
 export const placeOrders = (day, state, legs, exits = null) => {
+    if (isHalted(day, state)) return { error: 'Trading is stopped for everyone' };
     const { time, spot } = readMoment(day, state);
     const orders = [...state.orders];
     // Bought options first, as they lower the money that sold ones need
@@ -140,7 +144,7 @@ export const advance = (day, state, model) => {
         next = { ...next, index: state.index + 1, tick: 0, game: finishCall(state.game, state.forecast, candle), forecast: forecastNext(seen, day.sizes, model) };
         if (next.forecast) next.ranges = new Map(state.ranges).set(next.forecast.time, next.forecast);
     }
-    if (Object.keys(next.exits).length) {
+    if (Object.keys(next.exits).length && !isHalted(day, next)) {
         const reached = findExits(readMoney(day, next).open, next.exits);
         if (reached.length) next = placeOrders(day, next, reached);
     }
