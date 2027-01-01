@@ -9,6 +9,7 @@ import PaperOrder from './models/PaperOrder.js';
 import PortfolioEntry from './models/PortfolioEntry.js';
 import PushDevice from './models/PushDevice.js';
 import TradePlan from './models/TradePlan.js';
+import TradeSession from './models/TradeSession.js';
 import User from './models/User.js';
 import Watchlist from './models/Watchlist.js';
 import { createUserStore } from './lib/userStore.js';
@@ -106,7 +107,7 @@ const deleteUser = async () => {
 
     if (confirm.toLowerCase() === 'yes') {
         const user = await User.findOne({ email });
-        if (user && await createUserStore({ User, userData: [Watchlist, PortfolioEntry, TradePlan, ContactMessage, Alert, AlertSetting, PushDevice, PaperOrder] }).deleteAccount(user.id)) {
+        if (user && await createUserStore({ User, userData: [Watchlist, PortfolioEntry, TradePlan, ContactMessage, Alert, AlertSetting, PushDevice, PaperOrder, TradeSession] }).deleteAccount(user.id)) {
             console.log(`🗑️  User ${email} deleted.`);
         } else {
             console.log("❌ User not found.");

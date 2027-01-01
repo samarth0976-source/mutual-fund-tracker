@@ -11,6 +11,8 @@ Track Indian mutual funds, stocks, ETFs and IPOs, and your own investments in th
 - **Trade lab:** NIFTY 50 options with play money. Live through real past days candle by candle, or through 15 famous ones, with a tested forecast of how
   big the next 5-minute candle will be, and a game against the model. The live market has the same forecast, and every one is
   saved before its candle for a public record. Live practice is off unless `LIVE_PRACTICE` is set.
+  A coach looks at someone's trades for habits that cost money, such as big losses and small wins, and keeps the history with
+  their account.
 - **Funds:** filters, charts, risk ratios, rolling and monthly returns, holdings, and up to four funds side by side.
 - **Stocks and ETFs:** market map, ready-made screens, key ratios, results, shareholding and similar companies.
 - **IPOs:** dates, price band, smallest amount, results, strengths and risks.

@@ -386,6 +386,26 @@ for (const { name, mongoUri } of storages) {
                 await db.close();
             });
 
+            test('practice days are kept with the account, and only for it', async () => {
+                const [user, other] = [await signUp(), await signUp()];
+                const day = (id, at, more = {}) => ({ id, at, date: '2026-12-22', gain: -120.5, charges: 50, orders: 2, calls: { right: 1, total: 2 },
+                    trades: [{ legs: [{ side: 'buy', kind: 'CE', strike: 25000, units: 65 }], opened: 600, closed: 640, paid: 8000, gain: -120.5, charges: 50, peak: 300, stop: true, target: false, reason: 'you' }], ...more });
+                const send = (token, sessions) => call('POST', '/api/practice', { token, body: { sessions } });
+                assert.equal((await call('GET', '/api/practice')).status, 401);
+                const first = await send(user.token, [day('day-two', 2), day('day-one', 1), day('bad', 1, { gain: 'x' })]);
+                if (first.status === 503) return; // Needs MongoDB
+                assert.equal(first.status, 201);
+                assert.deepEqual(first.data.sessions, [day('day-one', 1), day('day-two', 2)], 'in the order they were played');
+                await Promise.all([send(user.token, [day('day-one', 1, { gain: 999 })]), send(user.token, [day('day-one', 1)])]);
+                assert.deepEqual((await call('GET', '/api/practice', { token: user.token })).data.sessions, [day('day-one', 1), day('day-two', 2)], 'sending again changes nothing');
+                assert.equal((await send(user.token, [])).status, 400);
+                assert.equal((await send(user.token, [{ id: { $ne: null } }])).status, 400);
+                assert.deepEqual((await call('GET', '/api/practice', { token: other.token })).data.sessions, []);
+                assert.equal((await send(other.token, [day('day-one', 1)])).status, 201, 'the same id for someone else');
+                assert.deepEqual((await call('DELETE', '/api/practice', { token: user.token })).data, { deleted: 2 });
+                assert.equal((await call('GET', '/api/practice', { token: other.token })).data.sessions.length, 1);
+            });
+
             test('live practice is closed unless it is opened for someone', async () => {
                 const user = await signUp();
                 assert.equal((await call('GET', '/api/paper')).status, 401);
