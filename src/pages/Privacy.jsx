@@ -14,7 +14,7 @@ const Privacy = () => {
                 "Portfolio: The purchases, sales and SIPs you enter. We don't connect to your bank or broker.",
                 "Price plans: The targets and stop-losses you save. Your answers in the finder are remembered on your device and used to find matches, but we don't save them.",
                 "Alerts: Which alerts you want, the ones we sent in the last 90 days, and, if you turn on notifications, an address your browser gives us for this. The alert then travels encrypted through the service of your browser's maker, such as Google or Apple.",
-                "Trade lab: Practice on past days stays on your device. Orders you practise at live prices are saved with your account until you start again or delete it.",
+                "Trade lab: Practice on past days stays on your device until you sign in. Then the days, trades and results are saved with your account, so that they follow you. You can delete them in the Trade lab. Orders you practise at live prices are saved with your account until you start again or delete it.",
                 "Imported statements: Your device reads the PDF. We never receive the file, its password, your PAN, name, address or folio numbers. We save the funds, dates, units and prices, and a scrambled code that lets the next import recognise the same folio.",
                 "Messages: What you send us through the contact page.",
                 "Payments: The order numbers of your Pro payments.",

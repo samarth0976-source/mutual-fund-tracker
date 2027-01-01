@@ -1,5 +1,6 @@
-import { checkForecast, forecastNext, STEP } from '../../lib/candles.js';
+import { checkForecast, forecastNext, minuteOf, STEP } from '../../lib/candles.js';
 import { keyOf, makeOrder, readAccount, valueAccount, whyNot } from '../../lib/desk.js';
+import { findTrades } from './coach.js';
 import { estimateOption, fillPrice, LOT, STRIKE_STEP, toTick } from '../../lib/options.js';
 
 /** Steps in which a past candle is drawn again */
@@ -107,12 +108,13 @@ export const placeOrders = (day, state, legs, exits = null) => {
     if (isHalted(day, state)) return { error: 'Trading is stopped for everyone' };
     const { time, spot } = readMoment(day, state);
     const orders = [...state.orders];
+    const batch = orders.length; // Orders placed together are one trade
     // Bought options first, as they lower the money that sold ones need
     for (const { side, kind, strike, expiry, units, reason } of [...legs].sort((a, b) => (a.side === 'buy' ? 0 : 1) - (b.side === 'buy' ? 0 : 1))) {
         const order = makeOrder({ kind, strike, expiry, side, units, price: fillPrice(quote(day, state, { kind, strike, expiry }).price, side), time });
         const error = whyNot(orders, order, spot);
         if (error) return { error };
-        orders.push({ ...order, reason });
+        orders.push({ ...order, reason, batch, stop: Boolean(exits?.stop), target: Boolean(exits?.target) });
     }
     const candle = day.candles[Math.min(state.index, day.candles.length - 1)][0];
     const next = { ...state, orders, marks: [...state.marks, ...legs.map(({ side }) => ({ time: candle, side }))] };
@@ -157,21 +159,30 @@ export const advance = (day, state, model) => {
 
 export const unitsOf = (lots) => lots * LOT;
 
-// ===== Earlier sessions, kept in this browser =====
-
-const STATS_KEY = 'tradeSessions';
-const KEPT = 200;
-
-export const readSessions = () => {
-    try {
-        const saved = JSON.parse(localStorage.getItem(STATS_KEY));
-        return Array.isArray(saved) ? saved : [];
-    } catch {
-        return [];
-    }
-};
-export const saveSession = (session) => {
-    const sessions = [...readSessions(), session].slice(-KEPT);
-    localStorage.setItem(STATS_KEY, JSON.stringify(sessions));
-    return sessions;
+/** A finished day, as the coach and the account keep it */
+export const describeSession = (day, state) => {
+    const money = readMoney(day, state);
+    const trades = findTrades(state.orders).map(({ flows, ...trade }) => {
+        // What it was worth whenever a candle closed while it was open, to see how good it once looked
+        let peak = 0;
+        for (let index = 0; index < day.candles.length; index++) {
+            const { time } = readMoment(day, { index, tick: 0 });
+            if (time < flows[0].time || time > flows.at(-1).time) continue;
+            const open = new Map();
+            let value = 0;
+            for (const { option, change, price, time: when } of flows) {
+                if (when > time) break;
+                value -= change * price;
+                const key = keyOf(option);
+                open.set(key, { option, units: (open.get(key)?.units || 0) + change });
+            }
+            for (const { option, units } of open.values()) if (units) value += units * quote(day, { index, tick: 0 }, option).price;
+            peak = Math.max(peak, value);
+        }
+        return { ...trade, opened: minuteOf(flows[0].time), closed: minuteOf(flows.at(-1).time), peak: Math.round(Math.max(peak, trade.gain + trade.charges) * 100) / 100 };
+    });
+    return {
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, at: Date.now(), date: day.date, gain: money.gain, charges: money.charges,
+        orders: state.orders.length, calls: state.game.you, trades: trades.slice(0, 200)
+    };
 };
